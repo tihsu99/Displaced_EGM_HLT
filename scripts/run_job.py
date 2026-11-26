@@ -17,8 +17,9 @@ if job["cmssw"]["runtime"] == "prebuilt" and Path(os.environ.get("CMSSW_BASE", "
     raise RuntimeError("Active CMSSW_BASE differs from the configured prebuilt area")
 files = job["input_files"]
 print(f"[stage] Inspecting input: {files[0]}", flush=True)
-for command, output in [(["edmProvDump", files[0]], "input_provenance.txt"),
-                        ([sys.executable, "-u", "scripts/inspection.py", files[0]], "event_content.txt")]:
+# Diagnose opening the input before edmProvDump suppresses ROOT open errors.
+for command, output in [([sys.executable, "-u", "scripts/inspection.py", files[0]], "event_content.txt"),
+                        (["edmProvDump", files[0]], "input_provenance.txt")]:
     run_inspection(command, output,
                    job["production"]["inspection_timeout_seconds"],
                    job["production"]["inspection_heartbeat_seconds"])
