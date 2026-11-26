@@ -131,7 +131,8 @@ def validate_production(c):
             errors.append(f"{name}: record the input data tier")
         if (sample.get("tier") or "").startswith("NANO"):
             errors.append(f"{name}: NanoAOD cannot supply the required EDM HLT maps")
-    for section, keys in {"production": ["files_per_job", "local_test_events", "stageout_attempts"],
+    for section, keys in {"production": ["files_per_job", "local_test_events", "stageout_attempts",
+                                        "inspection_timeout_seconds", "inspection_heartbeat_seconds"],
                           "condor": ["cpus", "memory_mb", "disk_mb"], "cmssw": ["build_jobs"]}.items():
         for key in keys:
             value = c.get(section, {}).get(key, 0)

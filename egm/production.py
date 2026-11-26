@@ -92,7 +92,7 @@ def prepare(config, farm, selected=None, max_files=None):
         for path in sorted((ROOT / PACKAGE.name).rglob("*")):
             if path.is_file() and path.suffix in {".py", ".cc", ".h", ".xml", ".sh"}:
                 archive.add(path, arcname=str(path.relative_to(ROOT)))
-        for name in ["scripts/activate.sh", "scripts/run_job.py"]:
+        for name in ["scripts/activate.sh", "scripts/run_job.py", "scripts/inspection.py"]:
             archive.add(ROOT / name, arcname=name)
         archive.add(ROOT / "egm/cmssw.py", arcname="scripts/runtime_checks.py")
         if replay and bundled_replay == Path("scripts/custom_replay_cfg.py"):

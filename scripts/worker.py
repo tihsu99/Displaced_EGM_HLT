@@ -88,6 +88,7 @@ def main():
     local = args.local
     print("WORKER", Path(__file__).resolve(), "MODE", "local (live output)" if local else "condor", flush=True)
     job = json.loads(job_path.read_text())
+    print(f"JOB {job['id']}; SAMPLE {job['sample']}", flush=True)
     if sha256(bundle) != job["bundle_sha256"]:
         raise RuntimeError("Source snapshot changed")
     scratch = Path(tempfile.mkdtemp(prefix="egm-", dir=os.environ.get("_CONDOR_SCRATCH_DIR", tempfile.gettempdir())))

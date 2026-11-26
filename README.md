@@ -118,8 +118,15 @@ production. Never overwrite an existing campaign.
 
 Local tests stream CMSSW output to the terminal and retain the same output in
 the printed `LOG` path (`<scratch>/worker.log`). Preparation prints the `SOURCE`
-checkout; each job prints its `WORKER` path and `MODE`. Stage messages identify CMS
-setup, input inspection, `cmsRun` and ntuple validation. For a job already
+checkout; each job prints its `WORKER` path, `MODE`, job ID and sample name.
+Stage messages identify CMS setup, input inspection, `cmsRun` and ntuple validation.
+Input inspection prints the first input URL and elapsed time every
+`production.inspection_heartbeat_seconds` (30 by default). Each provenance or
+branch inspection command stops the job after `production.inspection_timeout_seconds`
+(300 by default); its partial output stays in scratch. These are pre-HLT checks,
+so `--n` does not bound their duration. Branch inspection uses `scripts/inspection.py`
+to retain ROOT/XRootD errors, and records full branch names and classes in
+`event_content.txt` without reading event entries. For a job already
 running, use `tail -f <scratch>/worker.log` on the same lxplus host. Condor jobs
 keep the full log in scratch and print its last 100 lines on processing failure.
 Each farm contains frozen copies of the worker and source bundle. After updating

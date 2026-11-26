@@ -3,6 +3,9 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
+
+from inspection import run_inspection
 
 print("[stage] Loading ROOT", flush=True)
 import ROOT
@@ -13,10 +16,12 @@ if os.environ.get("CMSSW_VERSION") != job["cmssw"]["release"]:
 if job["cmssw"]["runtime"] == "prebuilt" and Path(os.environ.get("CMSSW_BASE", "")).resolve() != Path(job["cmssw"]["base"]).resolve():
     raise RuntimeError("Active CMSSW_BASE differs from the configured prebuilt area")
 files = job["input_files"]
-for command, output in [("edmProvDump", "input_provenance.txt"), ("edmDumpEventContent", "event_content.txt")]:
-    print(f"[stage] {command} on the first input -> {output}", flush=True)
-    with open(output, "w") as handle:
-        subprocess.run([command, files[0]], stdout=handle, check=True)
+print(f"[stage] Inspecting input: {files[0]}", flush=True)
+for command, output in [(["edmProvDump", files[0]], "input_provenance.txt"),
+                        ([sys.executable, "-u", "scripts/inspection.py", files[0]], "event_content.txt")]:
+    run_inspection(command, output,
+                   job["production"]["inspection_timeout_seconds"],
+                   job["production"]["inspection_heartbeat_seconds"])
 if job["cmssw"]["mode"] == "rerun":
     pset = job["cmssw"]["replay_pset"]
 else:
