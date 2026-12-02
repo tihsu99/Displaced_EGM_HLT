@@ -43,7 +43,7 @@ tree = source.Get("egm/Events")
 if not tree or tree.GetEntries() == 0:
     raise RuntimeError("No processed events")
 required = {"run", "lumi", "event", "gen_weight", "pt", "eta", "phi", "sc_eta", "sc_phi",
-            "gen_pt", "gen_eta", "gen_phi", "gen_vx", "gen_vy", "gen_vz", "gen_pdg_id", "gen_prompt", "gen_llp"} | set(job["ntuplizer"]["maps"])
+            "gen_pt", "gen_eta", "gen_phi", "gen_vx", "gen_vy", "gen_vz", "gen_pdg_id", "gen_prompt", "gen_llp", "gen_fiducial"} | set(job["ntuplizer"]["maps"])
 required |= {"matched_gen_index", "match_dr", "match_pdg_id", "match_prompt", "match_llp", "match_gen_fiducial"}
 missing = required - {branch.GetName() for branch in tree.GetListOfBranches()}
 if missing:
@@ -72,7 +72,7 @@ for entry in tree:
             statistics["entries"] += len(values)
             statistics["min"] = min(values) if statistics["min"] is None else min(statistics["min"], min(values))
             statistics["max"] = max(values) if statistics["max"] is None else max(statistics["max"], max(values))
-if summary["candidates"] == 0:
+if job["local_test"] and summary["candidates"] == 0:
     raise RuntimeError("No candidates; increase the smoke event count or inspect the HLT products")
 source.Close()
 Path("inspection.json").write_text(json.dumps(summary, indent=2))

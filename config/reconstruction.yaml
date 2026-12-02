@@ -1,0 +1,10 @@
+# Plot directly from signal ROOT ntuples; no ID training or parquet conversion.
+weights: absolute  # Absolute generator weights, not a signed-weight cross-section estimate.
+samples:
+  gmsb: {label: 'GMSB displaced photons', color: '#d62728'}
+  hgg: {label: 'H to gamma gamma', color: '#1f77b4'}
+variables:
+  gen_pt: {label: 'Generated photon pT [GeV]', edges: [5, 10, 20, 40, 60, 100, 200, 500]}
+  gen_eta: {label: 'Generated photon momentum eta', edges: [-3, -2.5, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5, 3]}
+  gen_lxy: {label: 'Photon production radius [cm]', edges: [0, 0.1, 1, 10, 30, 60, 90, 120, 129]}
+  gen_abs_z: {label: 'Photon production |z| [cm]', edges: [0, 0.1, 1, 10, 30, 60, 100, 200, 300]}

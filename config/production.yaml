@@ -2,7 +2,7 @@
 # CMSSW 20_X breaks legacy non-RAW schemas; use the pre-transition 17_X release.
 # Source definitions are listed in docs/cmssw.md.
 # Export EGM_CMSSW_BASE, EGM_EOS and X509_USER_PROXY before preparing jobs.
-campaign: phase2_barrel_1700_ntuple_v2
+campaign: phase2_barrel_1700_full_v1
 storage:
   eos: ${EGM_EOS}
   redirector: root://cms-xrd-global.cern.ch/

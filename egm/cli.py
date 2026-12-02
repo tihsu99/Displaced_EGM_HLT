@@ -34,6 +34,10 @@ def parser():
     plots.add_argument("--inputs", nargs="+", required=True, help="Local/EOS ROOT paths or explicit XRootD URLs")
     plots.add_argument("--config", default=str(ROOT / "config/plots.yaml"))
     plots.add_argument("--output", required=True, help="New output directory on mounted EOS or /tmp")
+    reco = commands.add_parser("plot-reco-efficiency", help="Plot photon reconstruction efficiency directly from signal ntuples")
+    reco.add_argument("--inputs", nargs="+", required=True, help="Signal ntuple ROOT paths or explicit XRootD URLs")
+    reco.add_argument("--config", default=str(ROOT / "config/reconstruction.yaml"))
+    reco.add_argument("--output", required=True, help="New output directory on mounted EOS or /tmp")
     dataset = commands.add_parser("dataset", help="Verify EOS receipts and build independent event splits")
     dataset.add_argument("--farm", required=True)
     dataset.add_argument("--study", default=str(ROOT / "config/study.yaml"))
@@ -88,6 +92,9 @@ def main(argv=None):
         elif args.command == "plot-variables":
             from .distributions import plot_variables
             plot_variables(args.inputs, args.config, args.output)
+        elif args.command == "plot-reco-efficiency":
+            from .reconstruction import plot_reco_efficiency
+            plot_reco_efficiency(args.inputs, args.config, args.output)
         elif args.command == "dataset":
             from .data import dataset_from_farm
             dataset_from_farm(args.farm, args.study, args.output)

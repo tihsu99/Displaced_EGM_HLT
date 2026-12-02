@@ -85,9 +85,25 @@ DeltaR dependence in dense topologies. There is no relative-pT matching cut.
 | Quantity | Numerator | Denominator |
 | --- | --- | --- |
 | Signal ID efficiency | Truth-matched reconstructed signal objects passing ID | Truth-matched reconstructed signal objects in the reco acceptance and gen fiducial volume |
+| Signal reconstruction efficiency | Fiducial truth photons with a stored unique match to an accepted HLT EGM candidate, before ID | All truth-selected fiducial generated photons, including unmatched photons and zero-candidate events |
 | Background object efficiency | QCD candidates passing ID | QCD reconstructed candidates in the reco acceptance |
 | Signal reconstruction-times-ID efficiency | Fiducial generated signal particles uniquely matched to a candidate passing ID | All truth-selected fiducial generated signal particles, including unmatched ones |
 | Event acceptance | Events with at least one selected candidate passing ID | All processed events, including zero-candidate events |
+
+`plot-reco-efficiency` computes the reconstruction row directly from ROOT using
+the stored matching indices and generator fiducial flags. It counts truth
+particles, not reconstructed objects or only the subset with a match. The default
+fiducial flag requires gen pT > 5 GeV and a valid straight photon ray reaching
+the configured barrel with projected |eta| < 1.44. Reco candidates have their own
+pT > 5 GeV and |etaSC| < 1.44 selection. Thus the numerator includes the effect
+of that reco acceptance, but no ID or HLT path decision.
+
+All status-1 electrons and photons are stored from the configured `genParticles`
+collection even when there are no accepted reco objects. In the default photon
+profile only PDG ID 22 participates in matching and fiducial selection. Stored
+electrons have no electron matching decision: their zero fiducial flags and
+absence from `matched_gen_index` cannot be interpreted as electron inefficiency.
+This ntuple does not implement a pixel-seed/GSF electron reconstruction study.
 
 Signal truth categories are kept separately by sample. Prompt means `isPrompt`
 with no configured LLP ancestor. LLP means a configured ancestor, without an

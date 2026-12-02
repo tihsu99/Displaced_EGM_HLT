@@ -119,7 +119,7 @@ def main():
             run(["xrdcp", "--nopbar", "--cksum", "adler32", source, target])
             staged.append("file:" + str(target))
         files = staged
-    resolved = dict(job, input_files=files, max_events=max_events)
+    resolved = dict(job, input_files=files, max_events=max_events, local_test=local)
     (scratch / "resolved.json").write_text(json.dumps(resolved, indent=2))
     env = {k: os.environ[k] for k in ["HOME", "USER", "LOGNAME", "X509_USER_PROXY", "X509_CERT_DIR", "KRB5CCNAME"] if k in os.environ}
     env.update(PATH="/usr/bin:/bin", TMPDIR=str(scratch), XDG_CACHE_HOME=str(scratch / "cache"),

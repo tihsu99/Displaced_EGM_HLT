@@ -65,7 +65,7 @@ cd "$EGM_CMSSW_BASE/src/Displaced_EGM_HLT"
 source env.sh
 voms-proxy-init --voms cms --valid 192:00
 export X509_USER_PROXY=$(voms-proxy-info --path)
-export EGM_EOS="root://eosuser.cern.ch//eos/user/${USER:0:1}/$USER/displaced_egm"
+export EGM_EOS="root://eosuser.cern.ch//eos/user/${USER:0:1}/$USER/database/displaced_photon_HLT"
 python3 -m egm validate config/production.yaml
 ```
 
@@ -86,21 +86,19 @@ through `EGM_EOS`. The photon defaults are pT > 5 GeV and |etaSC| < 1.44.
 photon propagation to the barrel ECAL. Electron matching requires its own
 validated prescription.
 
-From the repository root, create the farm under `./farms/` and start with one
-file per enabled sample:
+From the repository root, create all jobs under `./farms/`. Omitting `--max-files`
+and `--samples` includes every file of every enabled sample:
 
 ```bash
-export EGM_FARM="$PWD/farms/phase2_barrel_1700_ntuple_v2"
-python3 -m egm condor config/production.yaml --max-files 1 --farm "$EGM_FARM" --dry-run
-
-# Test at most 10 events from the first file of each enabled sample.
-for job in "$EGM_FARM"/jobs/*_00000.sh; do
-    bash "$job" --local --n 10 || break
-done
-
-# Submit only after every local test prints LOCAL TEST PASSED.
-python3 -m egm condor --farm "$EGM_FARM"
-condor_q "$USER"
+export EGM_FARM="$PWD/farms/phase2_barrel_1700_full_v1"
+(
+    set -e
+    python3 -m egm condor config/production.yaml --farm "$EGM_FARM" --dry-run
+    # Test at most 10 events from the first file of each enabled sample.
+    for job in "$EGM_FARM"/jobs/*_00000.sh; do
+        bash "$job" --local --n 10
+    done
+)
 ```
 
 `condor --dry-run` creates `jobs/<sample>_<index>.sh`, job configuration and
@@ -113,8 +111,27 @@ The worker prints the effective event limit and records it in the test receipt.
 not bounded by the event count. Condor executes the same shell without `--local`
 for production. Submission checks the frozen source, scripts, configuration and
 compiled library, and requires a matching successful test for every sample.
-After the pilot passes, use a new campaign/farm and omit `--max-files 1` for full
-production. Never overwrite an existing campaign.
+The default full-production campaign is `phase2_barrel_1700_full_v1` with
+`production.max_events: -1`. For an optional one-file batch pilot, use
+`--max-files 1` with a separate campaign/farm. Never overwrite an existing campaign.
+
+The subshell stops on any failed preparation or local test. The event limit
+applies only to these local checks; submitted jobs use the frozen YAML's
+`max_events: -1`. Successful tests from a different farm do not satisfy this
+farm's source/configuration checks. After all samples print `LOCAL TEST PASSED`,
+the following command **submits** the complete farm:
+
+```bash
+python3 -m egm condor --farm "$EGM_FARM"
+condor_q "$USER"
+```
+
+Use the same name for the YAML campaign and farm directory to keep runs easy to
+identify. The EOS layout is `<EGM_EOS>/<campaign>/<sample>/<job>.root`, with a
+`.root.json` completion receipt for each job. Changing `EGM_EOS` after preparation
+does not change the frozen output paths. Keep the prebuilt CMSSW package unchanged
+until these jobs finish. Check held jobs with `condor_q -hold`; a local test has
+not tested the production EOS upload.
 
 Local tests stream CMSSW output to the terminal and retain the same output in
 the printed `LOG` path (`<scratch>/worker.log`). Preparation prints the `SOURCE`
@@ -152,7 +169,16 @@ isolations, generator particles and per-candidate matching fields:
 `match_gen_fiducial`. Unmatched objects have index and distance -1.
 `egm/metadata` records the sample, variable sources, matching settings and CMSSW
 configuration. Missing required EGM variables fail the job rather than becoming
-zero. Events with zero accepted objects are retained.
+zero. Events with zero accepted objects are retained. Production jobs with no
+accepted objects also retain their ntuple and receipt so their truth denominator
+is not lost. Local tests still require candidates to exercise the variable checks.
+
+The `gen_*` arrays retain every status-1 photon/electron from the configured
+generator collection, irrespective of reconstruction or matching. The default
+matching is photon-only: electrons are stored, but are not matched and have
+`gen_fiducial = 0` under this photon definition. This is not evidence of failed
+electron reconstruction. Pixel-seed/GSF electron efficiency needs its own
+reconstruction and matching definition.
 
 ## 4. Plot signal versus background
 
@@ -160,7 +186,7 @@ Once the jobs finish and their completion receipts are present, point the plot
 command at the final ROOT ntuples on mounted EOS:
 
 ```bash
-export EGM_NTUPLES="/eos/user/${USER:0:1}/$USER/displaced_egm/phase2_barrel_1700_ntuple_v2"
+export EGM_NTUPLES="/eos/user/${USER:0:1}/$USER/database/displaced_photon_HLT/phase2_barrel_1700_full_v1"
 python3 -m egm plot-variables --inputs "$EGM_NTUPLES"/*/*.root --config config/plots.yaml --output "$EGM_NTUPLES/plots"
 ```
 
@@ -181,3 +207,36 @@ weights; overlapping QCD samples are not added together. Underflow/overflow are
 included in the edge bins. These are shape comparisons, not cross sections or
 trigger rates. Plot inputs with incompatible definitions or duplicate jobs are
 rejected.
+
+## 5. Plot photon reconstruction efficiency
+
+Use completed signal ntuples directly; no ID model, training or Parquet conversion
+is required. Set `EGM_NTUPLES` to the completed campaign directory on mounted EOS:
+
+```bash
+python3 -m egm plot-reco-efficiency \
+    --inputs "$EGM_NTUPLES"/gmsb/*.root "$EGM_NTUPLES"/hgg/*.root \
+    --config config/reconstruction.yaml \
+    --output "$EGM_NTUPLES/reconstruction_efficiency"
+```
+
+The denominator is all stored fiducial photons in the sample's truth category:
+LLP descendants for GMSB, prompt photons without LLP ancestry for H to gamma gamma.
+The numerator is those photons referenced by a stored `matched_gen_index`, before
+any ID or trigger decision cut. Unmatched truth photons and zero-candidate events
+remain in the denominator. Reconstruction includes the stored reco acceptance
+(pT > 5 GeV and |etaSC| < 1.44 by default); it is not an efficiency below that
+threshold or a full HLT-path efficiency.
+
+`config/reconstruction.yaml` controls labels, bin edges and absolute/unit weights.
+The definition of fiducial acceptance and matching comes from the ntuple metadata.
+The command writes PNG/PDF curves versus generated pT, momentum eta, production
+radius and |z|, plus `reconstruction_efficiency.json` with numerator/denominator
+counts, weighted sums, intervals and input provenance. Empty bins have null
+efficiency and are omitted from the curves; tails are counted but not folded.
+The intervals use an approximate effective-N Wilson construction with z=1.
+Absolute generator weights are not a signed-weight cross-section estimate.
+
+This measures photon HLT calorimeter-candidate reconstruction. The optional
+`evaluate` command instead reports ID efficiency and reconstruction-times-ID
+efficiency after training; these are different quantities.
