@@ -194,9 +194,11 @@ Use the mounted path corresponding to your configured `storage.eos`; explicit
 `root://` input URLs also work. Input files are buffered in local temporary
 storage one at a time. The output directory must be new.
 
-`config/plots.yaml` controls variable names, binning, labels, colors and log axes.
-The command writes PNG/PDF overlays, including `s_major.png` and `s_minor.png`,
-and a `distributions.json` record of bin contents, counts and provenance.
+`config/plots.yaml` controls variable names, binning, labels, colors and
+`y_scales: [linear, log]`. A single run writes both scales as PNG/PDF overlays:
+for example, `s_major_linear.png`, `s_major_linear.pdf`, `s_major_log.png` and
+`s_major_log.pdf`. Both versions use the same bin contents and normalization.
+`distributions.json` records bin contents, counts and provenance once.
 It reads the stored matching results; no training or intermediate analysis table
 is required.
 

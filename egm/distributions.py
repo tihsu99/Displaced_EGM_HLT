@@ -62,6 +62,11 @@ def plot_variables(inputs, config, output):
     cfg = read_yaml(config)
     if cfg["weights"] not in {"absolute", "unit"}:
         raise ValueError("Plot weights must be absolute or unit")
+    y_scales = cfg.get("y_scales", ["linear", "log"])
+    if (not isinstance(y_scales, list) or not y_scales
+            or any(scale not in ("linear", "log") for scale in y_scales)
+            or len(set(y_scales)) != len(y_scales)):
+        raise ValueError("y_scales must be a nonempty list of distinct linear/log scales")
     variables = cfg["variables"]
     if not variables or any(not name.replace("_", "").isalnum() for name in variables):
         raise ValueError("Configure named plot variables")
@@ -185,8 +190,6 @@ def plot_variables(inputs, config, output):
             ax.set(xlabel=spec.get("label", variable),
                    ylabel=f"Fraction of {'defined' if has_excluded else 'selected'} objects / bin",
                    xlim=(edges[variable][0], edges[variable][-1]))
-            if spec.get("log_y", False) and any(s["histograms"][variable]["normalization_sumw"] > 0 for s in samples.values()):
-                ax.set_yscale("log")
             ax.legend(fontsize=9)
             selection = contract["ntuplizer"]["selection"]
             ax.set_title(f"HLT EGM: pT > {selection['pt_min']:g} GeV, |etaSC| < {selection['abs_eta_max']:g}",
@@ -199,9 +202,14 @@ def plot_variables(inputs, config, output):
                      ha="center", fontsize=8)
             if contract["synthetic"]:
                 fig.suptitle("SYNTHETIC SOFTWARE TEST", color="darkred")
-            fig.tight_layout(rect=(0, 0.06 if has_excluded else 0.035, 1, 0.96))
-            for suffix in ["png", "pdf"]:
-                fig.savefig(out / f"{variable}.{suffix}", dpi=160)
+            for scale in y_scales:
+                ax.set_yscale(scale)
+                if not any(s["histograms"][variable]["normalization_sumw"] > 0 for s in samples.values()):
+                    # Empty plots still need a positive range for logarithmic ticks.
+                    ax.set_ylim((0.1, 1.) if scale == "log" else (0., 1.))
+                fig.tight_layout(rect=(0, 0.06 if has_excluded else 0.035, 1, 0.96))
+                for suffix in ["png", "pdf"]:
+                    fig.savefig(out / f"{variable}_{scale}.{suffix}", dpi=160)
             plt.close(fig)
         for result in samples.values():
             for hist in result["histograms"].values():
