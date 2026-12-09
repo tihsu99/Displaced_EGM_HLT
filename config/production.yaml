@@ -2,7 +2,7 @@
 # CMSSW 20_X breaks legacy non-RAW schemas; use the pre-transition 17_X release.
 # Source definitions are listed in docs/cmssw.md.
 # Export EGM_CMSSW_BASE, EGM_EOS and X509_USER_PROXY before preparing jobs.
-campaign: phase2_barrel_1700_full_v1
+campaign: phase2_barrel_endcap_1700_v1
 storage:
   eos: ${EGM_EOS}
   redirector: root://cms-xrd-global.cern.ch/
@@ -36,6 +36,8 @@ cmssw:
     load:
       - HLTrigger.Configuration.HLT_75e33.modules.hltEgammaR9Unseeded_cfi
       - HLTrigger.Configuration.HLT_75e33.modules.hltEgammaHollowTrackIsoUnseeded_cfi
+      - HLTrigger.Configuration.HLT_75e33.modules.hltEgammaHGCALIDVarsUnseeded_cfi
+      - HLTrigger.Configuration.HLT_75e33.modules.hltEgammaHGCalLayerClusterIsoUnseeded_cfi
     # Additional unconditional path; keep the generated L1/HLT menu schedule.
     # This supplies all ID inputs even when a trigger path rejects an event.
     sequence:
@@ -45,6 +47,8 @@ cmssw:
       - HLTPFClusteringForEgammaUnseededSequence
       - HLTHgcalTiclPFClusteringForEgammaUnseededSequence
       - hltEgammaCandidatesUnseeded
+      - hltEgammaHGCALIDVarsUnseeded
+      - hltEgammaHGCalLayerClusterIsoUnseeded
       - hltEgammaClusterShapeUnseeded
       - hltEgammaR9Unseeded
       - HLTFastJetForEgammaSequence
@@ -55,8 +59,10 @@ cmssw:
       - HLTTrackingSequence
       - hltEgammaHollowTrackIsoUnseeded
     parameters:
-      # The menu defaults to 10 GeV; retain candidates below the 5 GeV analysis cut.
+      # Menu SC thresholds are 10 GeV (ECAL) and 4 GeV (HGCal).
+      # Remove these prefilters; retain the common 5 GeV ntuple selection below.
       hltParticleFlowSuperClusterECALUnseeded.thresh_SCEt: 0.0
+      hltTiclEGammaSuperClusterProducerUnseeded.superclusterEtThreshold: 0.0
     input_commands:
       - keep *
       - drop *_hlt*_*_*
@@ -77,15 +83,44 @@ ntuplizer:
   llp_pdg_ids: [1000022]
   invalid_map_values: [-999.0, -9999.0]
   # The HLT HoverE map contains H in GeV, not the dimensionless ratio.
-  divide_by_candidate_energy: [hoe]
+  divide_by_candidate_energy: [hoe, hgcal_hoe]
   # Kinematic acceptance only; no ID, pixel match or prompt-track requirement.
-  selection: {pt_min: 5.0, abs_eta_max: 1.44}
+  selection:
+    pt_min: 5.0
+    abs_eta_max: 3.0
+    # Half-open absolute supercluster eta ranges; exclude the transition region.
+    regions:
+      barrel: {id: 1, abs_eta_min: 0.0, abs_eta_max: 1.44}
+      endcap: {id: 2, abs_eta_min: 1.6, abs_eta_max: 3.0}
   matching:
     pdg_id: 22
-    direction: ecal_barrel
+    direction: calorimeter
     max_dr: 0.1
     ecal_radius_cm: 129.0
     ecal_half_length_cm: 300.0
+    # D110 HGCal v17 EE front disk: zPosV0, rMinHGCalEE1, rMaxHGCalEE1.
+    endcap_z_cm: 321.05
+    endcap_r_min_cm: 31.4
+    endcap_r_max_cm: 152.33
+  # Variables outside their detector region are NaN with <name>_valid = 0.
+  # Omitted variables are applicable in both regions.
+  map_regions:
+    sigma_ieta_ieta: [barrel]
+    s_major: [barrel]
+    s_minor: [barrel]
+    hoe: [barrel]
+    ecal_iso: [barrel]
+    hcal_iso: [barrel]
+    r9: [barrel]
+    hgcal_sigma2uu: [endcap]
+    hgcal_sigma2vv: [endcap]
+    hgcal_sigma2ww: [endcap]
+    hgcal_sigma2xx: [endcap]
+    hgcal_sigma2yy: [endcap]
+    hgcal_sigma2zz: [endcap]
+    hgcal_rvar: [endcap]
+    hgcal_hoe: [endcap]
+    hgcal_iso: [endcap]
   maps:
     # Extra copies these maps into vars named moduleLabel[_instance].
     sigma_ieta_ieta: hltEgammaClusterShapeUnseeded:sigmaIEtaIEta5x5:HLTX
@@ -96,6 +131,15 @@ ntuplizer:
     hcal_iso: hltEgammaHcalPFClusterIsoUnseeded::HLTX
     r9: hltEgammaR9Unseeded::HLTX
     track_iso: hltEgammaHollowTrackIsoUnseeded::HLTX
+    hgcal_sigma2uu: hltEgammaHGCALIDVarsUnseeded:sigma2uu:HLTX
+    hgcal_sigma2vv: hltEgammaHGCALIDVarsUnseeded:sigma2vv:HLTX
+    hgcal_sigma2ww: hltEgammaHGCALIDVarsUnseeded:sigma2ww:HLTX
+    hgcal_sigma2xx: hltEgammaHGCALIDVarsUnseeded:sigma2xx:HLTX
+    hgcal_sigma2yy: hltEgammaHGCALIDVarsUnseeded:sigma2yy:HLTX
+    hgcal_sigma2zz: hltEgammaHGCALIDVarsUnseeded:sigma2zz:HLTX
+    hgcal_rvar: hltEgammaHGCALIDVarsUnseeded:rVar:HLTX
+    hgcal_hoe: hltEgammaHGCALIDVarsUnseeded:hForHOverE:HLTX
+    hgcal_iso: hltEgammaHGCalLayerClusterIsoUnseeded::HLTX
 production:
   files_per_job: 1
   max_events: -1

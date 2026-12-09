@@ -87,12 +87,37 @@ def validate_production(c):
             value = values.get(key)
             if not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
                 errors.append(f"ntuplizer.{section}.{key} must be finite and positive")
-    if matching.get("direction") not in {"ecal_barrel", "momentum"}:
-        errors.append("ntuplizer.matching.direction must be ecal_barrel or momentum")
+    if matching.get("direction") not in {"ecal_barrel", "calorimeter", "momentum"}:
+        errors.append("ntuplizer.matching.direction must be ecal_barrel, calorimeter or momentum")
     if matching.get("pdg_id") not in ntuple.get("pdg_ids", []):
         errors.append("ntuplizer.matching.pdg_id must be stored in pdg_ids")
-    if matching.get("direction") == "ecal_barrel" and matching.get("pdg_id") != 22:
+    if matching.get("direction") in {"ecal_barrel", "calorimeter"} and matching.get("pdg_id") != 22:
         errors.append("Straight ECAL propagation is only supported for photons")
+    regions = selection.get("regions", {})
+    intervals, ids = [], []
+    for name, region in regions.items():
+        low, high = region.get("abs_eta_min"), region.get("abs_eta_max")
+        if (not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name) or
+                not isinstance(region.get("id"), int) or region["id"] <= 0 or
+                not all(isinstance(x, (int, float)) and math.isfinite(x) for x in [low, high]) or
+                not 0 <= low < high <= selection.get("abs_eta_max", 0)):
+            errors.append(f"Invalid ntuplizer.selection.regions.{name}")
+        else:
+            intervals.append((low, high))
+            ids.append(region["id"])
+    if len(set(ids)) != len(ids) or any(b[0] < a[1] for a, b in zip(sorted(intervals), sorted(intervals)[1:])):
+        errors.append("Detector regions must have unique IDs and nonoverlapping eta ranges")
+    for name, names in ntuple.get("map_regions", {}).items():
+        if name not in ntuple.get("maps", {}) or not isinstance(names, list) or not names or any(r not in regions for r in names):
+            errors.append(f"Invalid ntuplizer.map_regions.{name}")
+    if matching.get("direction") == "calorimeter":
+        if set(regions) != {"barrel", "endcap"} or regions.get("barrel", {}).get("id") != 1 or regions.get("endcap", {}).get("id") != 2:
+            errors.append("calorimeter matching requires barrel id 1 and endcap id 2")
+        dimensions = [matching.get(k) for k in ["endcap_z_cm", "endcap_r_min_cm", "endcap_r_max_cm"]]
+        if not all(isinstance(x, (int, float)) and math.isfinite(x) and x > 0 for x in dimensions):
+            errors.append("Configure finite positive endcap matching dimensions")
+        elif dimensions[0] <= matching.get("ecal_half_length_cm", 0) or dimensions[1] >= dimensions[2]:
+            errors.append("Endcap disk must be beyond the barrel and have ordered radii")
     if mode == "rerun":
         replay = c["cmssw"].get("replay", {})
         process = replay.get("process")

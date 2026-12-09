@@ -78,9 +78,12 @@ has `thresh_SCEt = 10.0`. The YAML overrides this to 0.0 before the 5 GeV analys
 selection in the ntuplizer. Other clustering thresholds remain those of the
 release. This is an inclusive ID study, not a measurement of the original path's rate.
 
-HGCal reconstruction is scheduled because the standard candidate producer
-consumes barrel and endcap superclusters; analysis retains the configured barrel
-acceptance. Old HLT products are dropped on input. After the paths run, an EndPath
+The [candidate producer configuration](https://github.com/cms-sw/cmssw/blob/CMSSW_17_0_0/HLTrigger/Configuration/python/HLT_75e33/modules/hltEgammaCandidatesUnseeded_cfi.py)
+combines ECAL barrel superclusters with `hltTiclEGammaSuperClusterProducerUnseeded`.
+The YAML also lowers that HGCal producer's `superclusterEtThreshold` from 4 to 0
+GeV, leaving the common 5 GeV candidate cut in the ntuplizer. Other TICL thresholds
+remain unchanged. Analysis keeps the configured barrel and endcap eta ranges.
+Old HLT products are dropped on input. After the paths run, an EndPath
 executes `hltEgammaHLTExtra` followed by `EGMNtuplizer`. Both consume the current
 `HLTX` products. `TFileService` writes the final ntuple directly; no intermediate
 EDM file or offline RECO/PAT step is needed for these online variables.
@@ -108,19 +111,38 @@ these named variables with `hasVar` checks, including
 | `hcal_iso` | `hltEgammaHcalPFClusterIsoUnseeded` | HCAL PF-cluster ET isolation, without rho correction |
 | `r9` | `hltEgammaR9Unseeded` (empty instance) | Standard e3x3 / raw supercluster energy |
 | `track_iso` | `hltEgammaHollowTrackIsoUnseeded` | Scalar track-pT isolation from `hltGeneralTracks` |
+| `hgcal_sigma2uu/vv/ww` | `hltEgammaHGCALIDVarsUnseeded:sigma2uu/vv/ww` | PCA covariance eigenvalues in cm^2, not their square roots |
+| `hgcal_sigma2xx/yy/zz` | `hltEgammaHGCALIDVarsUnseeded:sigma2xx/yy/zz` | Cartesian shower covariances in cm^2 |
+| `hgcal_rvar` | `hltEgammaHGCALIDVarsUnseeded:rVar` | Cylinder-contained hit energy / raw SC energy |
+| `hgcal_hoe` | `hltEgammaHGCALIDVarsUnseeded:hForHOverE` | Hadronic layer-cluster energy / candidate energy |
+| `hgcal_iso` | `hltEgammaHGCalLayerClusterIsoUnseeded` | Official layer-cluster isolation energy in GeV |
+
+The [HGCal ID producer](https://github.com/cms-sw/cmssw/blob/CMSSW_17_0_0/RecoEgamma/EgammaHLTProducers/plugins/EgammaHLTHGCalIDVarProducer.cc)
+uses `hltParticleFlowRecHitHGC` and `hltMergeLayerClusters`, with a 2.8 cm cylinder.
+Its default H cone is DeltaR=0.15. The
+[shower helper](https://github.com/cms-sw/cmssw/blob/CMSSW_17_0_0/RecoEgamma/EgammaTools/src/HGCalShowerShapeHelper.cc)
+assigns sigma2ww to the largest PCA eigenvalue, sigma2uu to the middle one, and
+sigma2vv to the smallest. PCA weights are hit energies (without SC fractions);
+R-variable uses hit fractions and a cell-size allowance. The helper can return
+zero widths when it lacks enough hits; the ntuple preserves that official result.
+The [HLT isolation configuration](https://github.com/cms-sw/cmssw/blob/CMSSW_17_0_0/HLTrigger/Configuration/python/HLT_75e33/modules/hltEgammaHGCalLayerClusterIsoUnseeded_cfi.py)
+uses DeltaR=0.20, EM/hadronic vetoes 0.02/0.00, minimum energies 0.02/0.07 GeV,
+`useEt=False`, and no rho correction. It is distinct from custom timing isolation.
 
 The [cluster-shape implementation](https://github.com/cms-sw/cmssw/blob/CMSSW_17_0_0/RecoEgamma/EgammaHLTProducers/plugins/EgammaHLTClusterShapeProducer.cc)
 defines the shape instances. The [R9 implementation](https://github.com/cms-sw/cmssw/blob/CMSSW_17_0_0/RecoEgamma/EgammaHLTProducers/plugins/EgammaHLTR9IDProducer.cc)
 also supplies `r95x5`, a different instance from the selected standard R9.
 The [HCAL producer](https://github.com/cms-sw/cmssw/blob/CMSSW_17_0_0/RecoEgamma/EgammaHLTProducers/plugins/EgammaHLTHcalVarProducerFromRecHit.cc)
 stores H, despite its label containing `HoverE`.
-`ntuplizer.divide_by_candidate_energy: [hoe]` supplies the division explicitly.
+`ntuplizer.divide_by_candidate_energy: [hoe, hgcal_hoe]` supplies both divisions explicitly.
 Nonpositive or nonfinite normalization energy fails event processing.
 
 `sMajor` and `sMinor` come from `EcalClusterTools::cluster2ndMoments` of the ECAL
 supercluster seed and its rechits. The producer writes zeros for non-ECAL seeds;
-these are not HGCal shower-shape definitions. The default barrel selection avoids
-using those HGCal placeholders. Presence in source does not prove a particular
+these are not HGCal shower-shape definitions. `ntuplizer.map_regions` marks those
+variables as barrel-only and HGCal variables as endcap-only. The ntuple replaces
+out-of-region placeholders by NaN with `<name>_valid=0`; active map values must
+be present and finite. Presence in source does not prove a particular
 sample contains nonzero valid values; job inspection records per-variable counts
 and extrema.
 
@@ -134,10 +156,18 @@ seed/rechit information.
 
 Before writing each event, the ntuplizer performs one-to-one nearest-dR generator
 matching. For photons it projects the generated flight direction from the decay
-vertex to the configured ECAL barrel surface and compares to the supercluster
+vertex to the configured barrel cylinder or HGCal endcap disk and compares to the supercluster
 direction. Generator fiducial flags and unmatched generators are retained.
 No prompt impact-parameter or pixel-match selection is imposed. Plotting uses
 the stored match fields and does not repeat matching.
+
+For D110, the
+[geometry XML list](https://github.com/cms-sw/cmssw/blob/CMSSW_17_0_0/Geometry/CMSCommonData/python/cmsExtendedGeometryRun4D110XML_cfi.py)
+loads HGCal v17. The
+[v17 constants](https://github.com/cms-sw/cmssw/blob/CMSSW_17_0_0/Geometry/HGCalCommonData/data/hgcal/v17/hgcal.xml)
+define zHGCalEE1=zPosV0=3210.5 mm, rMinHGCalEE1=314.0 mm and
+rMaxHGCalEE1=rPosV0=1523.3 mm. These nominal front-envelope dimensions are recorded
+in the matching YAML in cm. They do not model shower depth or material transport.
 
 The [ECAL isolation config](https://github.com/cms-sw/cmssw/blob/CMSSW_17_0_0/HLTrigger/Configuration/python/HLT_75e33/modules/hltEgammaEcalPFClusterIsoUnseeded_cfi.py),
 [HCAL isolation config](https://github.com/cms-sw/cmssw/blob/CMSSW_17_0_0/HLTrigger/Configuration/python/HLT_75e33/modules/hltEgammaHcalPFClusterIsoUnseeded_cfi.py),

@@ -45,6 +45,10 @@ if not tree or tree.GetEntries() == 0:
 required = {"run", "lumi", "event", "gen_weight", "pt", "eta", "phi", "sc_eta", "sc_phi",
             "gen_pt", "gen_eta", "gen_phi", "gen_vx", "gen_vy", "gen_vz", "gen_pdg_id", "gen_prompt", "gen_llp", "gen_fiducial"} | set(job["ntuplizer"]["maps"])
 required |= {"matched_gen_index", "match_dr", "match_pdg_id", "match_prompt", "match_llp", "match_gen_fiducial"}
+regions = job["ntuplizer"].get("selection", {}).get("regions", {})
+if regions:
+    required |= {"region", "gen_region", "gen_calo_valid", "gen_calo_eta", "gen_calo_phi"}
+    required |= {name + "_valid" for name in job["ntuplizer"]["maps"]}
 missing = required - {branch.GetName() for branch in tree.GetListOfBranches()}
 if missing:
     raise RuntimeError(f"Missing branches: {sorted(missing)}")
@@ -52,6 +56,8 @@ import math
 summary = dict(events=0, candidates=0, gen_particles=0, sum_gen_weight=0.0, sum_abs_gen_weight=0.0)
 summary["features"] = {name: dict(entries=0, min=None, max=None) for name in job["ntuplizer"]["maps"]}
 summary["matched_candidates"] = 0
+if regions:
+    summary["regions"] = {name: dict(candidates=0, matched_candidates=0, fiducial_photons=0) for name in regions}
 if not source.Get("egm/metadata"):
     raise RuntimeError("Missing ntuple provenance")
 for entry in tree:
@@ -64,10 +70,46 @@ for entry in tree:
     summary["sum_gen_weight"] += weight
     summary["sum_abs_gen_weight"] += abs(weight)
     summary["matched_candidates"] += sum(index >= 0 for index in entry.matched_gen_index)
+    if regions:
+        ids = {r["id"] for r in regions.values()}
+        if len(entry.region) != len(entry.pt) or any(r not in ids for r in entry.region):
+            raise RuntimeError("Invalid reconstructed region array")
+        gen_size = len(entry.gen_pt)
+        if any(len(getattr(entry, name)) != gen_size for name in
+               ["gen_region", "gen_fiducial", "gen_calo_valid", "gen_calo_eta", "gen_calo_phi"]):
+            raise RuntimeError("Misaligned generator projection arrays")
+        for r, valid, eta, phi in zip(entry.gen_region, entry.gen_calo_valid, entry.gen_calo_eta, entry.gen_calo_phi):
+            if valid not in (0, 1) or (valid and (r not in ids or not math.isfinite(eta) or not math.isfinite(phi))) or (
+                    not valid and (r != 0 or not math.isnan(eta) or not math.isnan(phi))):
+                raise RuntimeError("Invalid generator calorimeter projection")
+        if len(entry.matched_gen_index) != len(entry.pt):
+            raise RuntimeError("Misaligned matching indices")
+        used = set()
+        for r, index in zip(entry.region, entry.matched_gen_index):
+            if index < -1 or index >= gen_size or (index >= 0 and (index in used or r != entry.gen_region[index])):
+                raise RuntimeError("Invalid or cross-region generator match")
+            if index >= 0:
+                used.add(index)
+        for name, region in regions.items():
+            counts = summary["regions"][name]
+            counts["candidates"] += sum(r == region["id"] for r in entry.region)
+            counts["matched_candidates"] += sum(r == region["id"] and i >= 0 for r, i in zip(entry.region, entry.matched_gen_index))
+            counts["fiducial_photons"] += sum(r == region["id"] and f for r, f in zip(entry.gen_region, entry.gen_fiducial))
     for name, statistics in summary["features"].items():
         values = list(getattr(entry, name))
-        if len(values) != len(entry.pt) or not all(math.isfinite(v) for v in values):
+        if len(values) != len(entry.pt):
             raise RuntimeError(f"Invalid feature array: {name}")
+        if regions:
+            validity = list(getattr(entry, name + "_valid"))
+            applicable = job["ntuplizer"].get("map_regions", {}).get(name, list(regions))
+            ids = {regions[r]["id"] for r in applicable}
+            expected = [int(r in ids) for r in entry.region]
+            if validity != expected or any(not math.isnan(v) for v, valid in zip(values, validity) if not valid):
+                raise RuntimeError(f"Invalid regional feature mask: {name}")
+            statistics["not_applicable"] = statistics.get("not_applicable", 0) + validity.count(0)
+            values = [v for v, valid in zip(values, validity) if valid]
+        if not all(math.isfinite(v) for v in values):
+            raise RuntimeError(f"Invalid active feature array: {name}")
         if values:
             statistics["entries"] += len(values)
             statistics["min"] = min(values) if statistics["min"] is None else min(statistics["min"], min(values))
@@ -77,3 +119,5 @@ if job["local_test"] and summary["candidates"] == 0:
 source.Close()
 Path("inspection.json").write_text(json.dumps(summary, indent=2))
 print(f"[stage] Ntuple validated: {summary['events']} events, {summary['candidates']} candidates", flush=True)
+for name, counts in summary.get("regions", {}).items():
+    print(f"[stage] {name}: {counts}", flush=True)

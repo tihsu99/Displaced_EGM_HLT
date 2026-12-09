@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <limits>
 #include <set>
 #include <string>
 #include <vector>
@@ -43,10 +44,19 @@ public:
     desc.add<double>("maxDR");
     desc.add<double>("ecalRadius");
     desc.add<double>("ecalHalfLength");
+    desc.add<double>("endcapZ", 0.);
+    desc.add<double>("endcapRMin", 0.);
+    desc.add<double>("endcapRMax", 0.);
+    edm::ParameterSetDescription region;
+    region.add<int>("id");
+    region.add<double>("absEtaMin");
+    region.add<double>("absEtaMax");
+    desc.addVPSet("regions", region, {});
     desc.add<std::string>("metadata");
     edm::ParameterSetDescription map;
     map.add<std::string>("name");
     map.add<edm::InputTag>("src");
+    map.add<std::vector<int>>("regions", {});
     desc.addVPSet("maps", map);
     descriptions.add("egmNtuplizer", desc);
   }
@@ -63,11 +73,18 @@ public:
         matchingPdgId_(cfg.getParameter<int>("matchingPdgId")),
         matchingDirection_(cfg.getParameter<std::string>("matchingDirection")),
         maxDR_(cfg.getParameter<double>("maxDR")), radius_(cfg.getParameter<double>("ecalRadius")),
-        halfLength_(cfg.getParameter<double>("ecalHalfLength")) {
-    if (matchingDirection_ != "ecal_barrel" && matchingDirection_ != "momentum")
+        halfLength_(cfg.getParameter<double>("ecalHalfLength")),
+        endcapZ_(cfg.getParameter<double>("endcapZ")), endcapRMin_(cfg.getParameter<double>("endcapRMin")),
+        endcapRMax_(cfg.getParameter<double>("endcapRMax")) {
+    if (matchingDirection_ != "ecal_barrel" && matchingDirection_ != "calorimeter" && matchingDirection_ != "momentum")
       throw cms::Exception("Configuration") << "Unknown matching direction";
-    if (matchingDirection_ == "ecal_barrel" && matchingPdgId_ != 22)
+    if (matchingDirection_ != "momentum" && matchingPdgId_ != 22)
       throw cms::Exception("Configuration") << "Straight ECAL propagation is only supported for photons";
+    for (const auto& r : cfg.getParameter<std::vector<edm::ParameterSet>>("regions"))
+      regions_.push_back({r.getParameter<int>("id"), r.getParameter<double>("absEtaMin"), r.getParameter<double>("absEtaMax")});
+    if (matchingDirection_ == "calorimeter" && (regions_.empty() || endcapZ_ <= halfLength_ ||
+        endcapRMin_ <= 0. || endcapRMax_ <= endcapRMin_))
+      throw cms::Exception("Configuration") << "Configure calorimeter regions and endcap surfaces";
     usesResource(TFileService::kSharedResource);
     edm::Service<TFileService> fs;
     fs->make<TNamed>("metadata", cfg.getParameter<std::string>("metadata").c_str());
@@ -77,12 +94,13 @@ public:
     tree_->Branch("event", &event_, "event/l");
     tree_->Branch("gen_weight", &weight_, "gen_weight/D");
     for (const auto& name : {"pt", "eta", "phi", "sc_eta", "sc_phi", "match_dr", "gen_pt", "gen_eta", "gen_phi",
-                             "gen_vx", "gen_vy", "gen_vz"}) {
+                             "gen_vx", "gen_vy", "gen_vz", "gen_calo_eta", "gen_calo_phi"}) {
       floats_[name] = {};
       tree_->Branch(name, &floats_.at(name));
     }
     for (const auto& name : {"gen_pdg_id", "gen_prompt", "gen_llp", "gen_fiducial", "matched_gen_index",
-                             "match_pdg_id", "match_prompt", "match_llp", "match_gen_fiducial"}) {
+                             "match_pdg_id", "match_prompt", "match_llp", "match_gen_fiducial",
+                             "region", "gen_region", "gen_calo_valid"}) {
       ints_[name] = {};
       tree_->Branch(name, &ints_.at(name));
     }
@@ -92,8 +110,11 @@ public:
         throw cms::Exception("Configuration") << "Reserved branch name: " << name;
       const auto tag = entry.getParameter<edm::InputTag>("src");
       variables_[name] = tag.label() + (tag.instance().empty() ? "" : "_" + tag.instance());
+      mapRegions_[name] = entry.getParameter<std::vector<int>>("regions");
       floats_[name] = {};
       tree_->Branch(name.c_str(), &floats_.at(name));
+      ints_[name + "_valid"] = {};
+      tree_->Branch((name + "_valid").c_str(), &ints_.at(name + "_valid"));
     }
     for (const auto& name : divideByEnergy_)
       if (!variables_.count(name)) throw cms::Exception("Configuration") << "Unknown normalized map: " << name;
@@ -133,15 +154,25 @@ private:
           !std::isfinite(sc->eta()) || !std::isfinite(sc->phi()))
         throw cms::Exception("InvalidFeature") << "Nonfinite candidate kinematics";
       if (c.pt() <= ptMin_ || std::abs(sc->eta()) >= absEtaMax_) continue;
+      const int region = regions_.empty() ? 0 : displacedegm::regionAt(sc->eta(), regions_);
+      if (!regions_.empty() && !region) continue;
+      ints_["region"].push_back(region);
       floats_["pt"].push_back(c.pt());
       floats_["eta"].push_back(c.eta());
       floats_["phi"].push_back(c.phi());
       floats_["sc_eta"].push_back(sc->eta());
       floats_["sc_phi"].push_back(sc->phi());
-      recoDirections.push_back(matchingDirection_ == "ecal_barrel"
-                                   ? displacedegm::Direction{sc->eta(), sc->phi(), true}
-                                   : displacedegm::Direction{c.eta(), c.phi(), true});
+      recoDirections.push_back(matchingDirection_ != "momentum"
+                                   ? displacedegm::Direction{sc->eta(), sc->phi(), true, region}
+                                   : displacedegm::Direction{c.eta(), c.phi(), true, region});
       for (const auto& entry : variables_) {
+        const auto& applicable = mapRegions_.at(entry.first);
+        const bool valid = applicable.empty() || std::find(applicable.begin(), applicable.end(), region) != applicable.end();
+        ints_[entry.first + "_valid"].push_back(valid);
+        if (!valid) {
+          floats_[entry.first].push_back(std::numeric_limits<float>::quiet_NaN());
+          continue;
+        }
         if (!c.hasVar(entry.second))
           throw cms::Exception("InvalidFeature") << "Missing EgammaObject variable: " << entry.second;
         float value = c.var(entry.second);
@@ -174,7 +205,17 @@ private:
       auto direction = matchingDirection_ == "ecal_barrel"
                            ? displacedegm::atBarrel(g.vx(), g.vy(), g.vz(), g.eta(), g.phi(), radius_, halfLength_)
                            : displacedegm::Direction{g.eta(), g.phi(), true};
+      if (matchingDirection_ == "calorimeter")
+        direction = displacedegm::atCalorimeter(g.vx(), g.vy(), g.vz(), g.eta(), g.phi(), radius_, halfLength_,
+                                               endcapZ_, endcapRMin_, endcapRMax_);
       direction.valid = direction.valid && std::abs(g.pdgId()) == matchingPdgId_;
+      const int region = direction.valid && !regions_.empty() ? displacedegm::regionAt(direction.eta, regions_) : 0;
+      if (!regions_.empty() && (!region || (direction.region && region != direction.region))) direction.valid = false;
+      direction.region = region;
+      ints_["gen_region"].push_back(direction.valid ? region : 0);
+      ints_["gen_calo_valid"].push_back(direction.valid);
+      floats_["gen_calo_eta"].push_back(direction.valid ? direction.eta : std::numeric_limits<float>::quiet_NaN());
+      floats_["gen_calo_phi"].push_back(direction.valid ? direction.phi : std::numeric_limits<float>::quiet_NaN());
       genDirections.push_back(direction);
       ints_["gen_fiducial"].push_back(direction.valid && g.pt() > ptMin_ && std::abs(direction.eta) < absEtaMax_);
     }
@@ -192,6 +233,8 @@ private:
   edm::EDGetTokenT<reco::GenParticleCollection> particles_;
   edm::EDGetTokenT<GenEventInfoProduct> generator_;
   std::map<std::string, std::string> variables_;
+  std::map<std::string, std::vector<int>> mapRegions_;
+  std::vector<displacedegm::Region> regions_;
   std::vector<int> pdgIds_, llpIds_;
   std::vector<double> invalidValues_;
   std::vector<std::string> divideByEnergy_;
@@ -199,6 +242,7 @@ private:
   int matchingPdgId_;
   std::string matchingDirection_;
   double maxDR_, radius_, halfLength_;
+  double endcapZ_, endcapRMin_, endcapRMax_;
   std::map<std::string, std::vector<float>> floats_;
   std::map<std::string, std::vector<int>> ints_;
   TTree* tree_;

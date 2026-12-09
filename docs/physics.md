@@ -67,15 +67,26 @@ of low-pT and standard GED reconstruction:
 ## Photon truth matching
 
 The default final-state photon matching projects a ray from the generated
-production vertex to a configured cylindrical barrel ECAL surface, then compares
+production vertex to the first forward intersection with a configured barrel
+cylinder or either HGCal endcap disk, then compares
 the direction from the detector origin to that point with the reconstructed
 SuperCluster eta/phi. This addresses the geometric bias of comparing a displaced
 photon's original momentum direction directly with an origin-pointing cluster.
 
-This is a barrel geometric approximation, not material propagation or a full
-detector simulation. Radius and half-length are explicit study parameters and
-must match the selected geometry. Decays outside this surface and rays exiting
-the longitudinal boundary are outside the generator-fiducial denominator.
+This is a nominal-surface geometric approximation, not material propagation or a
+full detector simulation. The configured barrel is R=129 cm, |z|<300 cm; the
+HGCal disks are at z=+/-321.05 cm with 31.4<=R<152.33 cm. All dimensions are YAML
+parameters. The HGCal values follow the D110/v17 front envelope (see `cmssw.md`),
+not the shower barycenter depth. This prescription must be checked with matching
+DeltaR distributions versus displacement on actual samples.
+
+The fiducial decay volume is R_vertex<129 cm and |z_vertex|<321.05 cm. Photons
+produced beyond that volume, rays missing both active surfaces, and rays in the
+eta transition region are outside the denominator. This explicitly excludes
+decays inside/downstream of the calorimeters. The surface reached first is
+chosen before applying the projected eta acceptance; a rejected barrel ray is
+not reassigned to the endcap. Both positive and negative endcaps are included.
+`region` and `gen_region` prevent matching across detector regions.
 Electrons cannot select this mode. Matching is deterministic greedy nearest-dR
 with one reconstructed candidate per generated particle; validate ambiguity and
 DeltaR dependence in dense topologies. There is no relative-pT matching cut.
@@ -94,8 +105,10 @@ DeltaR dependence in dense topologies. There is no relative-pT matching cut.
 the stored matching indices and generator fiducial flags. It counts truth
 particles, not reconstructed objects or only the subset with a match. The default
 fiducial flag requires gen pT > 5 GeV and a valid straight photon ray reaching
-the configured barrel with projected |eta| < 1.44. Reco candidates have their own
-pT > 5 GeV and |etaSC| < 1.44 selection. Thus the numerator includes the effect
+the barrel with projected |eta| < 1.44 or the endcap with 1.6<=|eta|<3.0.
+Reco candidates have their own pT > 5 GeV and corresponding |etaSC| selection.
+The two denominators are grouped using `gen_region`, including unmatched photons.
+Thus the numerator includes the effect
 of that reco acceptance, but no ID or HLT path decision.
 
 All status-1 electrons and photons are stored from the configured `genParticles`

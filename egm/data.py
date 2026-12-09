@@ -95,11 +95,12 @@ def event_rows(event, sample, spec, cfg):
         reco_names = list(dict.fromkeys(reco_names + ["s_major", "s_minor"]))
     candidates = []
     for i in range(len(event["pt"])):
+        # Apply this study's acceptance before reading region-specific features.
+        if event["pt"][i] <= cfg["selection"]["pt_min"] or abs(event["sc_eta"][i]) >= cfg["selection"]["abs_eta_max"]:
+            continue
         c = {name: float(event[name][i]) for name in reco_names}
         if not all(np.isfinite(value) for value in c.values()):
             raise ValueError("Nonfinite candidate feature")
-        if c["pt"] <= cfg["selection"]["pt_min"] or abs(c["sc_eta"]) >= cfg["selection"]["abs_eta_max"]:
-            continue
         if "shape_asymmetry" in cfg["features"]:
             total = c["s_major"] + c["s_minor"]
             if total <= 0:

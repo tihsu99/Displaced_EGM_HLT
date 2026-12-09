@@ -27,14 +27,21 @@ Use a new demo output directory for each run.
 - Create the CMSSW area with cmsrel, clone into its src directory and run scram b.
   Set runtime: prebuilt and base in YAML; keep the shared area unchanged in jobs.
 - Ensure the signal ancestry survives the chosen generator collection.
-- Compile the plugin and run every sample's local test on lxplus.
+- Rebuild the plugin and prepare a new farm for the schema-3 barrel/endcap
+  campaign. Run every sample's local test on lxplus; check both region counts
+  and increase the bounded event limit if endcap variables were not exercised.
 - Inspect all feature definitions and ranges, generator labels, matched fractions
-  and prompt/LLP efficiencies separately. Scan the photon match DeltaR and ECAL
-  geometry approximation; test electron matching separately if needed.
+  and prompt/LLP efficiencies separately in each region. Scan the photon match
+  DeltaR and nominal barrel/HGCal surface approximation; test electron matching
+  separately if needed. Region-inapplicable features must be NaN with validity
+  zero; active HGCal variables must be finite.
 - Submit a one-file Condor pilot, inspect EOS ROOT/provenance/receipt, then prepare
   the complete production farm with a fresh campaign name.
 - Run `plot-variables` directly on the completed ntuples. Check the matched
-  signal counts, background populations and per-sample normalization.
+  signal counts, background populations and per-region, per-sample normalization.
+  Check both `_linear` and `_log` outputs under `barrel/` and `endcap/`.
+  Run `plot-reco-efficiency` on signal inputs and confirm that unmatched fiducial
+  photons, including those in zero-candidate events, remain in each denominator.
 
 ## Required campaign inputs
 

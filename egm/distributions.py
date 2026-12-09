@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 
 import numpy as np
@@ -53,6 +54,54 @@ def shape_asymmetry(major, minor):
     return (major[defined] - minor[defined]) / total[defined], defined
 
 
+def region_definitions(requested, ntuplizer):
+    if requested is None:
+        return {"inclusive": dict(id=None, abs_eta_min=0., abs_eta_max=ntuplizer["selection"]["abs_eta_max"])}
+    available = ntuplizer["selection"].get("regions", {})
+    if not requested or any(not isinstance(name, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name)
+                            or name not in available for name in requested):
+        raise ValueError("Requested detector regions are absent from this ntuple; produce the barrel/endcap campaign first")
+    return {name: available[name] for name in requested}
+
+
+def accumulate_histograms(result, arrays, mask, weights, variables, edges, undefined_policy, source, label):
+    weights = weights[mask]
+    result["selected"] += int(mask.sum())
+    result["sumw"] += float(weights.sum())
+    for variable in variables:
+        hist = result["histograms"][variable]
+        variable_weights = weights
+        components = ["s_major", "s_minor"] if variable == "shape_asymmetry" else [variable]
+        for name in components:
+            if name + "_valid" in arrays and not (arrays[name + "_valid"][mask] == 1).all():
+                raise ValueError(f"Invalid applicable feature mask: {label}/{name} in {source}")
+        if variable == "shape_asymmetry":
+            major, minor = arrays["s_major"][mask], arrays["s_minor"][mask]
+            values, defined = shape_asymmetry(major, minor)
+            excluded = int((~defined).sum())
+            if excluded:
+                index = np.flatnonzero(~defined)[0]
+                detail = (f"{label}: s_major + s_minor <= 0 in {source}; "
+                          f"example s_major={major[index]:g}, s_minor={minor[index]:g}")
+                if undefined_policy == "error":
+                    raise ValueError(f"Undefined shape asymmetry: {detail}")
+                if hist["excluded"] == 0:
+                    hist["first_excluded"] = dict(source=source, s_major=float(major[index]), s_minor=float(minor[index]))
+                    print(f"WARNING: {detail}; excluded only from shape_asymmetry", flush=True)
+                hist["excluded"] += excluded
+                hist["excluded_sumw"] += float(weights[~defined].sum())
+            variable_weights = weights[defined]
+        else:
+            values = arrays[variable][mask]
+        values_sumw, squared, under, over = histogram(values, variable_weights, edges[variable])
+        hist["entries"] += len(values)
+        hist["normalization_sumw"] += float(variable_weights.sum())
+        hist["sumw"] += values_sumw
+        hist["sumw2"] += squared
+        hist["underflow"] += under
+        hist["overflow"] += over
+
+
 def plot_variables(inputs, config, output):
     import awkward as ak
     import uproot
@@ -74,93 +123,117 @@ def plot_variables(inputs, config, output):
     if undefined_policy not in {"error", "skip"}:
         raise ValueError("shape_asymmetry.undefined must be error or skip")
     edges = {name: bin_edges(spec) for name, spec in variables.items()}
+    requested = cfg.get("regions")
+    group_variables = requested if requested is not None else {"inclusive": list(variables)}
+    if (not isinstance(group_variables, dict) or not group_variables or
+            any(not isinstance(names, list) or not names or len(set(names)) != len(names) or
+                any(name not in variables for name in names) for names in group_variables.values())):
+        raise ValueError("regions must map each detector region to a list of configured variables")
+    used_variables = set().union(*map(set, group_variables.values()))
     required = {"pt", "matched_gen_index", "match_gen_fiducial", "match_llp", "match_prompt"}
-    required |= set(variables) - {"shape_asymmetry"}
-    if "shape_asymmetry" in variables:
+    required |= used_variables - {"shape_asymmetry"}
+    if "shape_asymmetry" in used_variables:
         required |= {"s_major", "s_minor"}
+    if requested is not None:
+        required.add("region")
     if not inputs or len(inputs) != len(set(inputs)):
         raise ValueError("Supply distinct ntuple ROOT files")
-    samples, jobs, contract = {}, set(), None
+    groups, jobs, contract = {name: {} for name in group_variables}, set(), None
     with tempfile.TemporaryDirectory(prefix="egm-plot-input-") as scratch:
         for source in inputs:
             path = Path(scratch) / "ntuple.root"
             copy_input(source, path)
             with uproot.open(path) as root:
                 metadata = json.loads(root["egm/metadata"].member("fTitle"))
-                if metadata.get("schema_version") != 2:
+                if metadata.get("schema_version") not in {2, 3}:
                     raise ValueError(f"Expected a ntuple with stored gen matching: {source}")
+                definitions = region_definitions(requested, metadata["ntuplizer"])
                 identity = (metadata["fingerprint"], metadata["job_id"])
                 if identity in jobs:
                     raise ValueError(f"Duplicate ntuple job: {identity}")
                 jobs.add(identity)
                 current = dict(ntuplizer=metadata["ntuplizer"], release=metadata["cmssw"]["release"],
-                               provenance=metadata["cmssw"]["provenance"], synthetic=metadata.get("synthetic", False))
+                               provenance=metadata["cmssw"]["provenance"], schema_version=metadata["schema_version"],
+                               replay=metadata["cmssw"].get("replay"), synthetic=metadata.get("synthetic", False))
                 if contract is not None and contract != current:
                     raise ValueError("Ntuples use different reconstruction, selection, matching, or variable definitions")
                 contract = current
                 name, sample = metadata["sample"], metadata["sample_config"]
-                if name not in samples:
-                    samples[name] = dict(config=sample, fingerprint=metadata["fingerprint"], events=0,
-                                         objects=0, selected=0, sumw=0., files=[], histograms={
-                                             variable: dict(sumw=np.zeros(len(bins)-1), sumw2=np.zeros(len(bins)-1),
-                                                            underflow=0, overflow=0, entries=0,
-                                                            excluded=0, excluded_sumw=0., normalization_sumw=0.)
-                                             for variable, bins in edges.items()})
-                result = samples[name]
-                if result["config"] != sample or result["fingerprint"] != metadata["fingerprint"]:
-                    raise ValueError(f"Mixed production definitions for sample {name}")
-                result["files"].append(source)
+                for region, names in group_variables.items():
+                    for variable in names:
+                        for component in (["s_major", "s_minor"] if variable == "shape_asymmetry" else [variable]):
+                            applicable = metadata["ntuplizer"].get("map_regions", {}).get(component)
+                            if applicable and region not in applicable:
+                                raise ValueError(f"{component} is not defined for region {region}")
+                    if name not in groups[region]:
+                        groups[region][name] = dict(config=sample, fingerprint=metadata["fingerprint"], events=0,
+                            objects=0, selected=0, sumw=0., files=[], histograms={
+                                v: dict(sumw=np.zeros(len(edges[v])-1), sumw2=np.zeros(len(edges[v])-1),
+                                        underflow=0, overflow=0, entries=0, excluded=0, excluded_sumw=0., normalization_sumw=0.)
+                                for v in names})
+                    result = groups[region][name]
+                    if result["config"] != sample or result["fingerprint"] != metadata["fingerprint"]:
+                        raise ValueError(f"Mixed production definitions for sample {name}")
+                    result["files"].append(source)
+                branches = required.copy()
+                if metadata["schema_version"] == 3:
+                    branches |= {v + "_valid" for v in required if v in metadata["ntuplizer"]["maps"]}
                 tree = root["egm/Events"]
-                missing = (required | {"gen_weight"}) - set(tree.keys())
+                missing = (branches | {"gen_weight"}) - set(tree.keys())
                 if missing:
                     raise ValueError(f"Missing stored branches in {source}: {sorted(missing)}")
-                for chunk in tree.iterate(expressions=sorted(required | {"gen_weight"}), step_size="20 MB", library="ak"):
-                    arrays = {key: ak.to_numpy(ak.flatten(chunk[key])) for key in required}
-                    mask = selected_objects(arrays, sample)
+                for chunk in tree.iterate(expressions=sorted(branches | {"gen_weight"}), step_size="20 MB", library="ak"):
+                    arrays = {key: ak.to_numpy(ak.flatten(chunk[key])) for key in branches}
+                    if requested is not None and not np.isin(arrays["region"],
+                            [r["id"] for r in metadata["ntuplizer"]["selection"]["regions"].values()]).all():
+                        raise ValueError(f"Unknown stored detector region in {source}")
+                    truth_mask = selected_objects(arrays, sample)
                     weights = ak.to_numpy(ak.flatten(ak.broadcast_arrays(chunk.gen_weight, chunk.pt)[0]))
                     weights = np.abs(weights) if cfg["weights"] == "absolute" else np.ones_like(weights)
-                    weights = weights[mask]
                     if not np.isfinite(weights).all() or (weights < 0).any():
                         raise ValueError(f"Nonfinite or negative plot weights for {name} in {source}")
-                    result["events"] += len(chunk)
-                    result["objects"] += len(mask)
-                    result["selected"] += int(mask.sum())
-                    result["sumw"] += float(weights.sum())
-                    for variable in variables:
-                        hist = result["histograms"][variable]
-                        variable_weights = weights
-                        if variable == "shape_asymmetry":
-                            major, minor = arrays["s_major"][mask], arrays["s_minor"][mask]
-                            values, defined = shape_asymmetry(major, minor)
-                            excluded = int((~defined).sum())
-                            if excluded:
-                                index = np.flatnonzero(~defined)[0]
-                                detail = (f"{name}: s_major + s_minor <= 0 in {source}; "
-                                          f"example s_major={major[index]:g}, s_minor={minor[index]:g}")
-                                if undefined_policy == "error":
-                                    raise ValueError(f"Undefined shape asymmetry: {detail}")
-                                if hist["excluded"] == 0:
-                                    hist["first_excluded"] = dict(source=source, s_major=float(major[index]),
-                                                                  s_minor=float(minor[index]))
-                                    print(f"WARNING: {detail}; excluded only from shape_asymmetry", flush=True)
-                                hist["excluded"] += excluded
-                                hist["excluded_sumw"] += float(weights[~defined].sum())
-                            variable_weights = weights[defined]
-                        else:
-                            values = arrays[variable][mask]
-                        counts, squared, under, over = histogram(values, variable_weights, edges[variable])
-                        hist["entries"] += len(values)
-                        hist["normalization_sumw"] += float(variable_weights.sum())
-                        hist["sumw"] += counts
-                        hist["sumw2"] += squared
-                        hist["underflow"] += under
-                        hist["overflow"] += over
+                    for region, names in group_variables.items():
+                        region_id = definitions[region]["id"]
+                        region_mask = np.ones_like(truth_mask) if region_id is None else arrays["region"] == region_id
+                        mask = truth_mask & region_mask
+                        result = groups[region][name]
+                        result["events"] += len(chunk)
+                        result["objects"] += int(region_mask.sum())
+                        accumulate_histograms(result, arrays, mask, weights, names, edges, undefined_policy, source, name)
             path.unlink()
+    for region, samples in groups.items():
+        validate_histograms(samples, region)
+
+    os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "egm-matplotlib"))
+    import matplotlib
+    matplotlib.use("Agg")
+    with output_workspace(output) as out:
+        for region, samples in groups.items():
+            destination = out / region if requested is not None else out
+            destination.mkdir(exist_ok=True)
+            draw_distributions(samples, cfg, {v: variables[v] for v in group_variables[region]}, edges,
+                               contract, definitions[region], region, destination)
+        for samples in groups.values():
+            for result in samples.values():
+                for hist in result["histograms"].values():
+                    for key in ["sumw", "sumw2"]:
+                        hist[key] = hist[key].tolist()
+        content = dict(config=cfg, contract=contract, edges={name: values.tolist() for name, values in edges.items()},
+                       normalization="Per-sample, per-region, per-variable unit area over defined entries, including tails; not a cross-section or trigger rate")
+        if requested is None:
+            content["samples"] = groups["inclusive"]
+        else:
+            content["regions"] = {r: dict(selection=definitions[r], samples=s) for r, s in groups.items()}
+        write_json(out / "distributions.json", content)
+    print(f"Variable plots: {output}")
+
+
+def validate_histograms(samples, region):
     if {s["config"]["role"] for s in samples.values()} != {"signal", "background"}:
         raise ValueError("Supply both signal and background ntuples")
     for name, result in samples.items():
         if result["sumw"] <= 0:
-            raise ValueError(f"No positive-weight selected objects for {name}; inspect matching or increase statistics")
+            print(f"WARNING: {region}/{name}: no positive-weight selected objects", flush=True)
         for variable, hist in result["histograms"].items():
             if hist["excluded"]:
                 print(f"WARNING: {name}/{variable}: excluded {hist['excluded']}/{result['selected']} objects "
@@ -168,54 +241,47 @@ def plot_variables(inputs, config, output):
                       f"excluded sumw={hist['excluded_sumw']:g}, defined sumw={hist['normalization_sumw']:g}",
                       flush=True)
 
-    os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "egm-matplotlib"))
-    import matplotlib
-    matplotlib.use("Agg")
+
+def draw_distributions(samples, cfg, variables, edges, contract, region_spec, region, out):
     import matplotlib.pyplot as plt
-    with output_workspace(output) as out:
-        for variable, spec in variables.items():
-            fig, ax = plt.subplots(figsize=(7, 5))
-            for name, result in samples.items():
-                style = cfg.get("samples", {}).get(name, {})
-                hist = result["histograms"][variable]
-                if hist["normalization_sumw"] <= 0:
-                    ax.plot([], [], label=f"{style.get('label', name)} (no defined positive-weight entries)",
-                            color=style.get("color"), linestyle="-" if result["config"]["role"] == "signal" else "--")
-                    continue
-                fraction = hist["sumw"] / hist["normalization_sumw"]
-                ax.stairs(fraction, edges[variable], label=style.get("label", name),
-                          color=style.get("color"), linewidth=1.8,
-                          linestyle="-" if result["config"]["role"] == "signal" else "--")
-            has_excluded = any(s["histograms"][variable]["excluded"] for s in samples.values())
-            ax.set(xlabel=spec.get("label", variable),
-                   ylabel=f"Fraction of {'defined' if has_excluded else 'selected'} objects / bin",
-                   xlim=(edges[variable][0], edges[variable][-1]))
-            ax.legend(fontsize=9)
-            selection = contract["ntuplizer"]["selection"]
-            ax.set_title(f"HLT EGM: pT > {selection['pt_min']:g} GeV, |etaSC| < {selection['abs_eta_max']:g}",
-                         loc="right", fontsize=9)
-            ax.text(0, 1.01, "CMS Simulation", transform=ax.transAxes, fontsize=12)
-            footer = "Signal: truth matched; background: all selected objects. Tails included in edge bins."
-            if has_excluded:
-                footer += "\nUndefined values excluded from this variable only; each curve normalized to its defined entries."
-            fig.text(0.5, 0.01, footer,
-                     ha="center", fontsize=8)
-            if contract["synthetic"]:
-                fig.suptitle("SYNTHETIC SOFTWARE TEST", color="darkred")
-            for scale in y_scales:
-                ax.set_yscale(scale)
-                if not any(s["histograms"][variable]["normalization_sumw"] > 0 for s in samples.values()):
-                    # Empty plots still need a positive range for logarithmic ticks.
-                    ax.set_ylim((0.1, 1.) if scale == "log" else (0., 1.))
-                fig.tight_layout(rect=(0, 0.06 if has_excluded else 0.035, 1, 0.96))
-                for suffix in ["png", "pdf"]:
-                    fig.savefig(out / f"{variable}_{scale}.{suffix}", dpi=160)
-            plt.close(fig)
-        for result in samples.values():
-            for hist in result["histograms"].values():
-                for key in ["sumw", "sumw2"]:
-                    hist[key] = hist[key].tolist()
-        write_json(out / "distributions.json", dict(config=cfg, contract=contract, samples=samples,
-                    edges={name: values.tolist() for name, values in edges.items()},
-                    normalization="Per-sample, per-variable unit area over defined entries, including tails; not a cross-section or trigger rate"))
-    print(f"Variable plots: {output}")
+    y_scales = cfg.get("y_scales", ["linear", "log"])
+    # Reuse the same histogram for both scales; ROOT inputs are read only once.
+    for variable, spec in variables.items():
+        fig, ax = plt.subplots(figsize=(7, 5))
+        for name, result in samples.items():
+            style = cfg.get("samples", {}).get(name, {})
+            hist = result["histograms"][variable]
+            if hist["normalization_sumw"] <= 0:
+                ax.plot([], [], label=f"{style.get('label', name)} (no defined positive-weight entries)",
+                        color=style.get("color"), linestyle="-" if result["config"]["role"] == "signal" else "--")
+                continue
+            fraction = hist["sumw"] / hist["normalization_sumw"]
+            ax.stairs(fraction, edges[variable], label=style.get("label", name),
+                      color=style.get("color"), linewidth=1.8,
+                      linestyle="-" if result["config"]["role"] == "signal" else "--")
+        has_excluded = any(s["histograms"][variable]["excluded"] for s in samples.values())
+        ax.set(xlabel=spec.get("label", variable),
+               ylabel=f"Fraction of {'defined' if has_excluded else 'selected'} objects / bin",
+               xlim=(edges[variable][0], edges[variable][-1]))
+        ax.legend(fontsize=9)
+        selection = contract["ntuplizer"]["selection"]
+        ax.set_title(f"{region}: pT > {selection['pt_min']:g} GeV, "
+                     f"{region_spec['abs_eta_min']:g} <= |etaSC| < {region_spec['abs_eta_max']:g}",
+                     loc="right", fontsize=9)
+        ax.text(0, 1.01, "CMS Simulation", transform=ax.transAxes, fontsize=12)
+        footer = "Signal: truth matched; background: all selected objects. Tails included in edge bins."
+        if has_excluded:
+            footer += "\nUndefined values excluded from this variable only; each curve normalized to its defined entries."
+        fig.text(0.5, 0.01, footer,
+                 ha="center", fontsize=8)
+        if contract["synthetic"]:
+            fig.suptitle("SYNTHETIC SOFTWARE TEST", color="darkred")
+        for scale in y_scales:
+            ax.set_yscale(scale)
+            if not any(s["histograms"][variable]["normalization_sumw"] > 0 for s in samples.values()):
+                # Empty plots still need a positive range for logarithmic ticks.
+                ax.set_ylim((0.1, 1.) if scale == "log" else (0., 1.))
+            fig.tight_layout(rect=(0, 0.06 if has_excluded else 0.035, 1, 0.96))
+            for suffix in ["png", "pdf"]:
+                fig.savefig(out / f"{variable}_{scale}.{suffix}", dpi=160)
+        plt.close(fig)

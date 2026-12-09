@@ -81,16 +81,23 @@ If that check fails, stop and select a compatible centrally installed view.
 ## 3. Produce ntuples with Condor
 
 Edit `config/production.yaml`: select the enabled samples and set `storage.eos`
-through `EGM_EOS`. The photon defaults are pT > 5 GeV and |etaSC| < 1.44.
+through `EGM_EOS`. The photon defaults are pT > 5 GeV, barrel |etaSC| < 1.44,
+and endcap 1.6 <= |etaSC| < 3.0. `ntuplizer.selection.regions` controls these ranges.
 `ntuplizer.matching` controls the generator PDG ID, matching cone and displaced
-photon propagation to the barrel ECAL. Electron matching requires its own
+photon propagation to the barrel cylinder and both HGCal endcap disks. Electron matching requires its own
 validated prescription.
+
+For an existing checkout, rebuild with `cmsenv; scram b -j 8` in the CMSSW shell
+after updating the sources, then use the separate analysis shell below. This
+campaign writes schema-3 ntuples with region-aware features and matching. The old
+barrel-only ntuples cannot supply endcap objects; create a new farm and output
+campaign instead of reusing their frozen jobs.
 
 From the repository root, create all jobs under `./farms/`. Omitting `--max-files`
 and `--samples` includes every file of every enabled sample:
 
 ```bash
-export EGM_FARM="$PWD/farms/phase2_barrel_1700_full_v1"
+export EGM_FARM="$PWD/farms/phase2_barrel_endcap_1700_v1"
 (
     set -e
     python3 -m egm condor config/production.yaml --farm "$EGM_FARM" --dry-run
@@ -107,11 +114,15 @@ processes at most 10 events from the first input file without uploading data.
 Without `--n`, local jobs use `production.local_test_events` (100 by default).
 The same override is available as `python3 -m egm local-test --farm "$EGM_FARM" --n 10`.
 The worker prints the effective event limit and records it in the test receipt.
+It also reports candidate, matched-candidate and fiducial-photon counts per region.
+Inspect those counts and the active-feature extrema in `inspection.json`; a
+10-event test with no endcap candidates has not exercised the endcap feature values.
+Increase `--n` for that sample before treating endcap processing as validated.
 `--n` must be positive and requires local mode; startup and file-opening time are
 not bounded by the event count. Condor executes the same shell without `--local`
 for production. Submission checks the frozen source, scripts, configuration and
 compiled library, and requires a matching successful test for every sample.
-The default full-production campaign is `phase2_barrel_1700_full_v1` with
+The default full-production campaign is `phase2_barrel_endcap_1700_v1` with
 `production.max_events: -1`. For an optional one-file batch pilot, use
 `--max-files 1` with a separate campaign/farm. Never overwrite an existing campaign.
 
@@ -167,6 +178,11 @@ The ROOT tree `egm/Events` stores kinematics, `s_major`, `s_minor`, shower shape
 isolations, generator particles and per-candidate matching fields:
 `matched_gen_index`, `match_dr`, `match_pdg_id`, `match_prompt`, `match_llp`,
 `match_gen_fiducial`. Unmatched objects have index and distance -1.
+Schema 3 adds `region`, `gen_region`, `gen_calo_eta/phi`, `gen_calo_valid`, and
+`<variable>_valid` masks. Region IDs are 1 (barrel), 2 (endcap), or 0 for a truth
+particle with no accepted projection. A variable outside its applicable detector
+region is stored as NaN with mask 0, never as a physical zero. Active values must
+be finite; zeros returned by the official producer remain zeros.
 `egm/metadata` records the sample, variable sources, matching settings and CMSSW
 configuration. Missing required EGM variables fail the job rather than becoming
 zero. Events with zero accepted objects are retained. Production jobs with no
@@ -186,7 +202,7 @@ Once the jobs finish and their completion receipts are present, point the plot
 command at the final ROOT ntuples on mounted EOS:
 
 ```bash
-export EGM_NTUPLES="/eos/user/${USER:0:1}/$USER/database/displaced_photon_HLT/phase2_barrel_1700_full_v1"
+export EGM_NTUPLES="/eos/user/${USER:0:1}/$USER/database/displaced_photon_HLT/phase2_barrel_endcap_1700_v1"
 python3 -m egm plot-variables --inputs "$EGM_NTUPLES"/*/*.root --config config/plots.yaml --output "$EGM_NTUPLES/plots"
 ```
 
@@ -199,6 +215,11 @@ storage one at a time. The output directory must be new.
 for example, `s_major_linear.png`, `s_major_linear.pdf`, `s_major_log.png` and
 `s_major_log.pdf`. Both versions use the same bin contents and normalization.
 `distributions.json` records bin contents, counts and provenance once.
+The default plot configuration writes separate `barrel/` and `endcap/` folders.
+`regions` selects each region's variables; acceptance and feature applicability
+come from the frozen ntuple metadata. Barrel uses ECAL shapes and isolation;
+endcap uses HGCal shower covariances (`sigma2uu/vv/ww/xx/yy/zz`), R-variable, H/E and
+layer-cluster isolation. Kinematics and track isolation are plotted in both.
 It reads the stored matching results; no training or intermediate analysis table
 is required.
 
@@ -216,7 +237,7 @@ and other variables remain in their own plots. Warnings and `distributions.json`
 report excluded counts, weights and the first offending values/file per sample.
 Each variable is normalized using its own defined entries; an empty sample curve
 is labelled rather than drawn as zeros. Set `undefined: error` to stop instead.
-Nonfinite stored values still fail validation.
+Nonfinite values of region-applicable variables still fail validation.
 
 ## 5. Plot photon reconstruction efficiency
 
@@ -235,18 +256,24 @@ LLP descendants for GMSB, prompt photons without LLP ancestry for H to gamma gam
 The numerator is those photons referenced by a stored `matched_gen_index`, before
 any ID or trigger decision cut. Unmatched truth photons and zero-candidate events
 remain in the denominator. Reconstruction includes the stored reco acceptance
-(pT > 5 GeV and |etaSC| < 1.44 by default); it is not an efficiency below that
+(pT > 5 GeV and the corresponding barrel/endcap eta range); it is not an efficiency below that
 threshold or a full HLT-path efficiency.
 
 `config/reconstruction.yaml` controls labels, bin edges and absolute/unit weights.
 The definition of fiducial acceptance and matching comes from the ntuple metadata.
-The command writes PNG/PDF curves versus generated pT, momentum eta, production
+The command writes separate `barrel/` and `endcap/` PNG/PDF curves, each with
+`_linear` and `_log` versions, versus generated pT, momentum eta, production
 radius and |z|, plus `reconstruction_efficiency.json` with numerator/denominator
 counts, weighted sums, intervals and input provenance. Empty bins have null
 efficiency and are omitted from the curves; tails are counted but not folded.
+Zero efficiency remains zero in the JSON and linear plot; it cannot be shown at
+zero on a logarithmic y axis. The region is determined by the projected truth
+position, not by the original photon momentum eta.
 The intervals use an approximate effective-N Wilson construction with z=1.
 Absolute generator weights are not a signed-weight cross-section estimate.
 
 This measures photon HLT calorimeter-candidate reconstruction. The optional
 `evaluate` command instead reports ID efficiency and reconstruction-times-ID
 efficiency after training; these are different quantities.
+The optional `config/study.yaml` ID-training profile remains barrel-only; it does
+not define a combined ECAL/HGCal classifier.
