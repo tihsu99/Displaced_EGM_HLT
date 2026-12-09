@@ -124,6 +124,14 @@ using those HGCal placeholders. Presence in source does not prove a particular
 sample contains nonzero valid values; job inspection records per-variable counts
 and extrema.
 
+The [second-moment calculation](https://github.com/cms-sw/cmssw/blob/CMSSW_17_0_0/RecoEcal/EgammaCoreTools/interface/EcalClusterTools.h)
+also returns zero moments for an empty rechit collection or no matching seed
+rechits. Thus a zero sum does not by itself identify an HGCal placeholder or a
+CMSSW compatibility problem. The asymmetry ratio is undefined for a nonpositive
+sum; direct distribution plots retain the raw moments and report exclusions from
+the ratio separately. Determining the cause in a particular sample requires its
+seed/rechit information.
+
 Before writing each event, the ntuplizer performs one-to-one nearest-dR generator
 matching. For photons it projects the generated flight direction from the decay
 vertex to the configured ECAL barrel surface and compares to the supercluster

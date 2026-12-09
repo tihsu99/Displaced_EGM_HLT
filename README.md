@@ -208,6 +208,14 @@ included in the edge bins. These are shape comparisons, not cross sections or
 trigger rates. Plot inputs with incompatible definitions or duplicate jobs are
 rejected.
 
+For `shape_asymmetry`, `undefined: skip` excludes candidates with
+`s_major + s_minor <= 0` from that variable only. Their stored `s_major`, `s_minor`
+and other variables remain in their own plots. Warnings and `distributions.json`
+report excluded counts, weights and the first offending values/file per sample.
+Each variable is normalized using its own defined entries; an empty sample curve
+is labelled rather than drawn as zeros. Set `undefined: error` to stop instead.
+Nonfinite stored values still fail validation.
+
 ## 5. Plot photon reconstruction efficiency
 
 Use completed signal ntuples directly; no ID model, training or Parquet conversion

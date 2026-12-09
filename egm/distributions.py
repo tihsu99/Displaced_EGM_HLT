@@ -44,6 +44,15 @@ def bin_edges(spec):
     return edges
 
 
+def shape_asymmetry(major, minor):
+    major, minor = (np.asarray(x, dtype=float) for x in (major, minor))
+    if major.shape != minor.shape or not np.isfinite(major).all() or not np.isfinite(minor).all():
+        raise ValueError("s_major and s_minor must be finite and aligned")
+    total = major + minor
+    defined = total > 0
+    return (major[defined] - minor[defined]) / total[defined], defined
+
+
 def plot_variables(inputs, config, output):
     import awkward as ak
     import uproot
@@ -56,6 +65,9 @@ def plot_variables(inputs, config, output):
     variables = cfg["variables"]
     if not variables or any(not name.replace("_", "").isalnum() for name in variables):
         raise ValueError("Configure named plot variables")
+    undefined_policy = variables.get("shape_asymmetry", {}).get("undefined", "error")
+    if undefined_policy not in {"error", "skip"}:
+        raise ValueError("shape_asymmetry.undefined must be error or skip")
     edges = {name: bin_edges(spec) for name, spec in variables.items()}
     required = {"pt", "matched_gen_index", "match_gen_fiducial", "match_llp", "match_prompt"}
     required |= set(variables) - {"shape_asymmetry"}
@@ -86,7 +98,9 @@ def plot_variables(inputs, config, output):
                     samples[name] = dict(config=sample, fingerprint=metadata["fingerprint"], events=0,
                                          objects=0, selected=0, sumw=0., files=[], histograms={
                                              variable: dict(sumw=np.zeros(len(bins)-1), sumw2=np.zeros(len(bins)-1),
-                                                            underflow=0, overflow=0) for variable, bins in edges.items()})
+                                                            underflow=0, overflow=0, entries=0,
+                                                            excluded=0, excluded_sumw=0., normalization_sumw=0.)
+                                             for variable, bins in edges.items()})
                 result = samples[name]
                 if result["config"] != sample or result["fingerprint"] != metadata["fingerprint"]:
                     raise ValueError(f"Mixed production definitions for sample {name}")
@@ -101,20 +115,37 @@ def plot_variables(inputs, config, output):
                     weights = ak.to_numpy(ak.flatten(ak.broadcast_arrays(chunk.gen_weight, chunk.pt)[0]))
                     weights = np.abs(weights) if cfg["weights"] == "absolute" else np.ones_like(weights)
                     weights = weights[mask]
+                    if not np.isfinite(weights).all() or (weights < 0).any():
+                        raise ValueError(f"Nonfinite or negative plot weights for {name} in {source}")
                     result["events"] += len(chunk)
                     result["objects"] += len(mask)
                     result["selected"] += int(mask.sum())
                     result["sumw"] += float(weights.sum())
                     for variable in variables:
+                        hist = result["histograms"][variable]
+                        variable_weights = weights
                         if variable == "shape_asymmetry":
                             major, minor = arrays["s_major"][mask], arrays["s_minor"][mask]
-                            if ((major + minor) <= 0).any():
-                                raise ValueError("Undefined shape asymmetry; inspect s_major and s_minor")
-                            values = (major - minor) / (major + minor)
+                            values, defined = shape_asymmetry(major, minor)
+                            excluded = int((~defined).sum())
+                            if excluded:
+                                index = np.flatnonzero(~defined)[0]
+                                detail = (f"{name}: s_major + s_minor <= 0 in {source}; "
+                                          f"example s_major={major[index]:g}, s_minor={minor[index]:g}")
+                                if undefined_policy == "error":
+                                    raise ValueError(f"Undefined shape asymmetry: {detail}")
+                                if hist["excluded"] == 0:
+                                    hist["first_excluded"] = dict(source=source, s_major=float(major[index]),
+                                                                  s_minor=float(minor[index]))
+                                    print(f"WARNING: {detail}; excluded only from shape_asymmetry", flush=True)
+                                hist["excluded"] += excluded
+                                hist["excluded_sumw"] += float(weights[~defined].sum())
+                            variable_weights = weights[defined]
                         else:
                             values = arrays[variable][mask]
-                        counts, squared, under, over = histogram(values, weights, edges[variable])
-                        hist = result["histograms"][variable]
+                        counts, squared, under, over = histogram(values, variable_weights, edges[variable])
+                        hist["entries"] += len(values)
+                        hist["normalization_sumw"] += float(variable_weights.sum())
                         hist["sumw"] += counts
                         hist["sumw2"] += squared
                         hist["underflow"] += under
@@ -125,6 +156,12 @@ def plot_variables(inputs, config, output):
     for name, result in samples.items():
         if result["sumw"] <= 0:
             raise ValueError(f"No positive-weight selected objects for {name}; inspect matching or increase statistics")
+        for variable, hist in result["histograms"].items():
+            if hist["excluded"]:
+                print(f"WARNING: {name}/{variable}: excluded {hist['excluded']}/{result['selected']} objects "
+                      f"({hist['excluded'] / result['selected']:.2%}); "
+                      f"excluded sumw={hist['excluded_sumw']:g}, defined sumw={hist['normalization_sumw']:g}",
+                      flush=True)
 
     os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "egm-matplotlib"))
     import matplotlib
@@ -136,24 +173,33 @@ def plot_variables(inputs, config, output):
             for name, result in samples.items():
                 style = cfg.get("samples", {}).get(name, {})
                 hist = result["histograms"][variable]
-                fraction = hist["sumw"] / result["sumw"]
+                if hist["normalization_sumw"] <= 0:
+                    ax.plot([], [], label=f"{style.get('label', name)} (no defined positive-weight entries)",
+                            color=style.get("color"), linestyle="-" if result["config"]["role"] == "signal" else "--")
+                    continue
+                fraction = hist["sumw"] / hist["normalization_sumw"]
                 ax.stairs(fraction, edges[variable], label=style.get("label", name),
                           color=style.get("color"), linewidth=1.8,
                           linestyle="-" if result["config"]["role"] == "signal" else "--")
-            ax.set(xlabel=spec.get("label", variable), ylabel="Fraction of selected objects / bin",
+            has_excluded = any(s["histograms"][variable]["excluded"] for s in samples.values())
+            ax.set(xlabel=spec.get("label", variable),
+                   ylabel=f"Fraction of {'defined' if has_excluded else 'selected'} objects / bin",
                    xlim=(edges[variable][0], edges[variable][-1]))
-            if spec.get("log_y", False):
+            if spec.get("log_y", False) and any(s["histograms"][variable]["normalization_sumw"] > 0 for s in samples.values()):
                 ax.set_yscale("log")
             ax.legend(fontsize=9)
             selection = contract["ntuplizer"]["selection"]
             ax.set_title(f"HLT EGM: pT > {selection['pt_min']:g} GeV, |etaSC| < {selection['abs_eta_max']:g}",
                          loc="right", fontsize=9)
             ax.text(0, 1.01, "CMS Simulation", transform=ax.transAxes, fontsize=12)
-            fig.text(0.5, 0.01, "Signal: truth matched; background: all selected objects. Tails included in edge bins.",
+            footer = "Signal: truth matched; background: all selected objects. Tails included in edge bins."
+            if has_excluded:
+                footer += "\nUndefined values excluded from this variable only; each curve normalized to its defined entries."
+            fig.text(0.5, 0.01, footer,
                      ha="center", fontsize=8)
             if contract["synthetic"]:
                 fig.suptitle("SYNTHETIC SOFTWARE TEST", color="darkred")
-            fig.tight_layout(rect=(0, 0.035, 1, 0.96))
+            fig.tight_layout(rect=(0, 0.06 if has_excluded else 0.035, 1, 0.96))
             for suffix in ["png", "pdf"]:
                 fig.savefig(out / f"{variable}.{suffix}", dpi=160)
             plt.close(fig)
@@ -163,5 +209,5 @@ def plot_variables(inputs, config, output):
                     hist[key] = hist[key].tolist()
         write_json(out / "distributions.json", dict(config=cfg, contract=contract, samples=samples,
                     edges={name: values.tolist() for name, values in edges.items()},
-                    normalization="Per-sample unit area, including tails; not a cross-section or trigger rate"))
+                    normalization="Per-sample, per-variable unit area over defined entries, including tails; not a cross-section or trigger rate"))
     print(f"Variable plots: {output}")
