@@ -7,7 +7,7 @@ name = "displaced-egm-hlt"
 version = "0.1.0"
 description = "Student workflow for displaced EGM HLT identification studies"
 requires-python = ">=3.10"
-dependencies = ["PyYAML>=6", "numpy>=1.24", "pandas>=2", "pyarrow>=14", "uproot>=5", "awkward>=2", "scikit-learn>=1.3", "matplotlib>=3.7"]
+dependencies = ["PyYAML>=6", "numpy>=1.24", "pandas>=2", "pyarrow>=14", "uproot>=5", "awkward>=2", "scikit-learn>=1.3", "matplotlib>=3.7", "mplhep>=0.3.59"]
 
 [project.optional-dependencies]
 test = ["pytest>=7"]

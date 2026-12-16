@@ -659,6 +659,8 @@ dependencies = [
     { name = "awkward" },
     { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "matplotlib", version = "3.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "mplhep", version = "1.2.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "mplhep", version = "1.4.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -681,6 +683,7 @@ test = [
 requires-dist = [
     { name = "awkward", specifier = ">=2" },
     { name = "matplotlib", specifier = ">=3.7" },
+    { name = "mplhep", specifier = ">=0.3.59" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "pandas", specifier = ">=2" },
     { name = "pyarrow", specifier = ">=14" },
@@ -1240,6 +1243,61 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/0f/d9/a1218a31fa2d8082eb893548990ad09a2005ebda1b2b89dad88a8308e51a/matplotlib-3.11.2-pp311-pypy311_pp73-macosx_10_15_x86_64.whl", hash = "sha256:854df8d7dfe9fdffcbaa6f39e44a6c24b409cb4d7561fbc09213b157d833f6a6", size = 9457702, upload-time = "2026-09-11T19:05:22.086Z" },
     { url = "https://files.pythonhosted.org/packages/68/d7/a9fde05d87c3c853f233ec20c5b5c3a1c86035e1ed4bfa397cd54d46ec90/matplotlib-3.11.2-pp311-pypy311_pp73-macosx_11_0_arm64.whl", hash = "sha256:eac4b07d4e3743b172451e122ea964f72f152879d4f9adcf3f3d33e518f12ead", size = 9287753, upload-time = "2026-09-11T19:05:24.677Z" },
     { url = "https://files.pythonhosted.org/packages/ec/79/ea2ae4eab84f011c1dc8145864f78e5a63adda8efb95557ef36cc38e6da2/matplotlib-3.11.2-pp311-pypy311_pp73-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:7ef7a53b66780e5d942923724f08577fbc5be1f7322da0f0f3f9dcaa45dd803d", size = 9848259, upload-time = "2026-09-11T19:05:27.455Z" },
+]
+
+[[package]]
+name = "mplhep"
+version = "1.2.1"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version < '3.11'",
+]
+dependencies = [
+    { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" } },
+    { name = "mplhep-data" },
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" } },
+    { name = "packaging" },
+    { name = "uhi" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/41/8d/4b70ff5f55d6536e8791ac0d3440e0a30cc4e25c339322af3864d98f97af/mplhep-1.2.1.tar.gz", hash = "sha256:68c3a7c8607e2bca8d67933a6c5358d6c45d0d2d9de85b85db0fd867752b0883", size = 4318106, upload-time = "2026-06-11T12:07:03.843Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5e/00/857293b2f0fd292f69072c48d15f9ea9e7b4b6dfb2908fd9766bda5f346e/mplhep-1.2.1-py3-none-any.whl", hash = "sha256:6b2df21d25c2ad58657336c70ee6d37fb220d58ef300e93a91bf8057be6b38ab", size = 98745, upload-time = "2026-06-11T12:07:02.037Z" },
+]
+
+[[package]]
+name = "mplhep"
+version = "1.4.0"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.14' and sys_platform == 'win32'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version == '3.11.*' and sys_platform == 'win32'",
+    "python_full_version == '3.11.*' and sys_platform == 'emscripten'",
+    "python_full_version == '3.11.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+]
+dependencies = [
+    { name = "matplotlib", version = "3.11.2", source = { registry = "https://pypi.org/simple" } },
+    { name = "mplhep-data" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "uhi" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/86/da/b544967321a49143809d14e8126abaea530a2084e881aa36eb5d389c1217/mplhep-1.4.0.tar.gz", hash = "sha256:d36161a4e6311f3b85268cb77350e5ef4e45f35e25e1936ebae964bcf8c1bc8f", size = 4860078, upload-time = "2026-12-01T09:56:07.862Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/42/65/976f1a4e57c218bd2517531c32729acff40154e0a53c7b4a13f8ff9b49c1/mplhep-1.4.0-py3-none-any.whl", hash = "sha256:a461b7890e27e9d3ce4c49be9f374d4d241aebecc9bc1a68b93b778612af2980", size = 93759, upload-time = "2026-12-01T09:56:06.208Z" },
+]
+
+[[package]]
+name = "mplhep-data"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/31/fb/f5b3c979f13c67a04e186909c6fe45db056af8aa108191e5330ec17ac6d8/mplhep_data-0.1.0.tar.gz", hash = "sha256:bf9cdcc65c3a9ce7d8f0e3078ff659ef3fcfde119e625a0f71f21b06edabc4c9", size = 9128293, upload-time = "2026-06-04T09:57:41.8Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/46/b3/9fd3f0124db0fba54be9913f1f9292b8d1ace59948b379b66c6c33f2d291/mplhep_data-0.1.0-py3-none-any.whl", hash = "sha256:0757bbdf5707d68ae03cd980e043f1b8d176aea766dc6c33338a572c20e20755", size = 9131737, upload-time = "2026-06-04T09:57:38.779Z" },
 ]
 
 [[package]]
@@ -2549,6 +2607,21 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/7a/29/6a1391d31cd00ff9e927215a224a880e1e84e826b64ba80a499e51c074d8/tzdata-2026.6.tar.gz", hash = "sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d", size = 201017, upload-time = "2026-10-28T09:57:09.137Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl", hash = "sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec", size = 348210, upload-time = "2026-10-28T09:57:07.276Z" },
+]
+
+[[package]]
+name = "uhi"
+version = "1.2.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.11'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/cb/06/3a8ad05bbaea453129bafaf6d0271fabf59e53b7757cdc8cd58144b684f1/uhi-1.2.1.tar.gz", hash = "sha256:fc6ee5b2457af544d89804ef5f5530ca5fc948a52e3168cd5c4539b03a742dce", size = 80299, upload-time = "2026-10-07T20:19:21.08Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4d/ed/f2df559229b8da8aef6adc554e2fd3a0906593d382cfb2b95aec235ddda4/uhi-1.2.1-py3-none-any.whl", hash = "sha256:063c36d9383d6e1e33ecc0c8b17a01be271012b9c86f11d21afcb8290c23e804", size = 39200, upload-time = "2026-10-07T20:19:19.613Z" },
 ]
 
 [[package]]

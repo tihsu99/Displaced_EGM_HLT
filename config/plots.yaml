@@ -1,35 +1,36 @@
 # Plot directly from ROOT ntuples; no model or training dataset is needed.
 weights: absolute
 y_scales: [linear, log]
+cms_right_label: 'Phase-2, 200 PU (14 TeV)'
 # Region boundaries and feature applicability are read from ntuple metadata.
 regions:
   barrel: [pt, sc_eta, sigma_ieta_ieta, s_major, s_minor, shape_asymmetry, hoe, ecal_iso, hcal_iso, r9, track_iso]
   endcap: [pt, sc_eta, hgcal_sigma2uu, hgcal_sigma2vv, hgcal_sigma2ww, hgcal_sigma2xx, hgcal_sigma2yy, hgcal_sigma2zz, hgcal_rvar, hgcal_hoe, hgcal_iso, track_iso]
 samples:
   gmsb: {label: 'GMSB displaced photons', color: '#d62728'}
-  hgg: {label: 'H to gamma gamma', color: '#1f77b4'}
+  hgg: {label: '$H \to \gamma\gamma$', color: '#1f77b4'}
   qcd_inclusive: {label: 'QCD inclusive', color: '#444444'}
   qcd_em: {label: 'QCD EM enriched', color: '#2ca02c'}
-  qcd_bc: {label: 'QCD b/c to e', color: '#9467bd'}
+  qcd_bc: {label: 'QCD $b/c \to e$', color: '#9467bd'}
 variables:
-  pt: {label: 'HLT candidate pT [GeV]', bins: 50, min: 5, max: 205}
-  sc_eta: {label: 'Supercluster eta', bins: 120, min: -3, max: 3}
-  sigma_ieta_ieta: {label: 'sigma ieta ieta (full 5x5)', bins: 60, min: 0, max: 0.06}
-  s_major: {label: 'sMajor (ECAL seed second moment)', bins: 60, min: 0, max: 3}
-  s_minor: {label: 'sMinor (ECAL seed second moment)', bins: 60, min: 0, max: 1.5}
+  pt: {label: 'HLT candidate $p_{\mathrm{T}}$ [GeV]', bins: 50, min: 5, max: 205}
+  sc_eta: {label: '$\eta_{\mathrm{SC}}$', bins: 120, min: -3, max: 3}
+  sigma_ieta_ieta: {label: '$\sigma_{i\eta i\eta}$ (full $5 \times 5$)', bins: 60, min: 0, max: 0.06}
+  s_major: {label: 'ECAL seed $s_{\mathrm{major}}$', bins: 60, min: 0, max: 3}
+  s_minor: {label: 'ECAL seed $s_{\mathrm{minor}}$', bins: 60, min: 0, max: 1.5}
   # Exclude nonpositive denominators only from this derived variable; report counts.
-  shape_asymmetry: {label: '(sMajor - sMinor) / (sMajor + sMinor)', bins: 50, min: -1, max: 1, undefined: skip}
-  hoe: {label: 'H / E', bins: 50, min: 0, max: 1}
+  shape_asymmetry: {label: '$(s_{\mathrm{major}} - s_{\mathrm{minor}})/(s_{\mathrm{major}} + s_{\mathrm{minor}})$', bins: 50, min: -1, max: 1, undefined: skip}
+  hoe: {label: '$H/E$', bins: 50, min: 0, max: 1}
   ecal_iso: {label: 'ECAL PF cluster isolation [GeV]', bins: 50, min: 0, max: 100}
   hcal_iso: {label: 'HCAL PF cluster isolation [GeV]', bins: 50, min: 0, max: 100}
-  r9: {label: 'R9', bins: 60, min: 0, max: 1.2}
+  r9: {label: '$R_9$', bins: 60, min: 0, max: 1.2}
   track_iso: {label: 'Hollow track isolation [GeV]', bins: 50, min: 0, max: 100}
-  hgcal_sigma2uu: {label: 'HGCal PCA sigma2uu [cm^2]', bins: 50, min: 0, max: 10}
-  hgcal_sigma2vv: {label: 'HGCal PCA sigma2vv [cm^2]', bins: 50, min: 0, max: 3}
-  hgcal_sigma2ww: {label: 'HGCal PCA sigma2ww [cm^2]', bins: 50, min: 0, max: 200}
-  hgcal_sigma2xx: {label: 'HGCal sigma2xx [cm^2]', bins: 50, min: 0, max: 10}
-  hgcal_sigma2yy: {label: 'HGCal sigma2yy [cm^2]', bins: 50, min: 0, max: 10}
-  hgcal_sigma2zz: {label: 'HGCal sigma2zz [cm^2]', bins: 50, min: 0, max: 200}
+  hgcal_sigma2uu: {label: 'HGCal PCA $\sigma^2_{uu}$ [cm$^2$]', bins: 50, min: 0, max: 10}
+  hgcal_sigma2vv: {label: 'HGCal PCA $\sigma^2_{vv}$ [cm$^2$]', bins: 50, min: 0, max: 3}
+  hgcal_sigma2ww: {label: 'HGCal PCA $\sigma^2_{ww}$ [cm$^2$]', bins: 50, min: 0, max: 200}
+  hgcal_sigma2xx: {label: 'HGCal $\sigma^2_{xx}$ [cm$^2$]', bins: 50, min: 0, max: 10}
+  hgcal_sigma2yy: {label: 'HGCal $\sigma^2_{yy}$ [cm$^2$]', bins: 50, min: 0, max: 10}
+  hgcal_sigma2zz: {label: 'HGCal $\sigma^2_{zz}$ [cm$^2$]', bins: 50, min: 0, max: 200}
   hgcal_rvar: {label: 'HGCal R-variable', bins: 60, min: 0, max: 1.2}
-  hgcal_hoe: {label: 'HGCal H / candidate energy', bins: 50, min: 0, max: 1}
+  hgcal_hoe: {label: 'HGCal $H/E_{\mathrm{cand}}$', bins: 50, min: 0, max: 1}
   hgcal_iso: {label: 'HGCal layer-cluster isolation [GeV]', bins: 50, min: 0, max: 100}

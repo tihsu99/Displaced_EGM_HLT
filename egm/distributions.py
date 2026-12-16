@@ -244,44 +244,56 @@ def validate_histograms(samples, region):
 
 def draw_distributions(samples, cfg, variables, edges, contract, region_spec, region, out):
     import matplotlib.pyplot as plt
-    y_scales = cfg.get("y_scales", ["linear", "log"])
-    # Reuse the same histogram for both scales; ROOT inputs are read only once.
-    for variable, spec in variables.items():
-        fig, ax = plt.subplots(figsize=(7, 5))
-        for name, result in samples.items():
-            style = cfg.get("samples", {}).get(name, {})
-            hist = result["histograms"][variable]
-            if hist["normalization_sumw"] <= 0:
-                ax.plot([], [], label=f"{style.get('label', name)} (no defined positive-weight entries)",
-                        color=style.get("color"), linestyle="-" if result["config"]["role"] == "signal" else "--")
-                continue
-            fraction = hist["sumw"] / hist["normalization_sumw"]
-            ax.stairs(fraction, edges[variable], label=style.get("label", name),
-                      color=style.get("color"), linewidth=1.8,
-                      linestyle="-" if result["config"]["role"] == "signal" else "--")
-        has_excluded = any(s["histograms"][variable]["excluded"] for s in samples.values())
-        ax.set(xlabel=spec.get("label", variable),
-               ylabel=f"Fraction of {'defined' if has_excluded else 'selected'} objects / bin",
-               xlim=(edges[variable][0], edges[variable][-1]))
-        ax.legend(fontsize=9)
-        selection = contract["ntuplizer"]["selection"]
-        ax.set_title(f"{region}: pT > {selection['pt_min']:g} GeV, "
-                     f"{region_spec['abs_eta_min']:g} <= |etaSC| < {region_spec['abs_eta_max']:g}",
-                     loc="right", fontsize=9)
-        ax.text(0, 1.01, "CMS Simulation", transform=ax.transAxes, fontsize=12)
-        footer = "Signal: truth matched; background: all selected objects. Tails included in edge bins."
-        if has_excluded:
-            footer += "\nUndefined values excluded from this variable only; each curve normalized to its defined entries."
-        fig.text(0.5, 0.01, footer,
-                 ha="center", fontsize=8)
-        if contract["synthetic"]:
-            fig.suptitle("SYNTHETIC SOFTWARE TEST", color="darkred")
-        for scale in y_scales:
-            ax.set_yscale(scale)
-            if not any(s["histograms"][variable]["normalization_sumw"] > 0 for s in samples.values()):
-                # Empty plots still need a positive range for logarithmic ticks.
-                ax.set_ylim((0.1, 1.) if scale == "log" else (0., 1.))
-            fig.tight_layout(rect=(0, 0.06 if has_excluded else 0.035, 1, 0.96))
-            for suffix in ["png", "pdf"]:
-                fig.savefig(out / f"{variable}_{scale}.{suffix}", dpi=160)
-        plt.close(fig)
+    import mplhep as hep
+
+    pt_min = contract["ntuplizer"]["selection"]["pt_min"]
+    eta_min, eta_max = region_spec["abs_eta_min"], region_spec["abs_eta_max"]
+    lower = rf"{eta_min:g} \leq " if eta_min else ""
+    pt_cut = rf"$p_{{\mathrm{{T}}}} > {pt_min:g}\,\mathrm{{GeV}}$"
+    eta_cut = rf"${lower}|\eta_{{\mathrm{{SC}}}}| < {eta_max:g}$"
+
+    with plt.style.context(hep.style.CMS):
+        for variable, spec in variables.items():
+            fig, ax = plt.subplots()
+            fig.subplots_adjust(left=0.15, right=0.96, bottom=0.13, top=0.86 if contract["synthetic"] else 0.91)
+            if contract["synthetic"]:
+                fig.suptitle("SYNTHETIC SOFTWARE TEST", color="darkred", fontsize=15)
+            hep.cms.label(ax=ax, data=False, loc=0, rlabel=cfg.get("cms_right_label", ""), fontsize=21)
+            ax.text(0.035, 0.965, region.capitalize(), transform=ax.transAxes, va="top", weight="bold", fontsize=20)
+            ax.text(0.035, 0.91, f"{pt_cut}\n{eta_cut}", transform=ax.transAxes,
+                    va="top", fontsize=18, linespacing=1.4)
+
+            peak, smallest = 0., 1.
+            for name, result in samples.items():
+                style = cfg.get("samples", {}).get(name, {})
+                label = style.get("label", name)
+                line = dict(color=style.get("color"), linewidth=2.5,
+                            linestyle="-" if result["config"]["role"] == "signal" else "--")
+                hist = result["histograms"][variable]
+                if hist["normalization_sumw"] <= 0:
+                    ax.plot([], [], label=f"{label} (empty)", **line)
+                    continue
+                fraction = hist["sumw"] / hist["normalization_sumw"]
+                ax.stairs(fraction, edges[variable], label=label, **line)
+                peak = max(peak, fraction.max())
+                smallest = min(smallest, fraction[fraction > 0].min())
+
+            has_excluded = any(s["histograms"][variable]["excluded"] for s in samples.values())
+            ax.set(xlabel=spec.get("label", variable),
+                   ylabel=f"Fraction of {'defined' if has_excluded else 'selected'} objects / bin",
+                   xlim=(edges[variable][0], edges[variable][-1]))
+            ax.legend(loc="upper right", fontsize=17, labelspacing=0.3, borderaxespad=0.65)
+
+            # Keep the same headroom for the legend on both scales.
+            height = 0.72
+            peak = peak or 1.
+            floor = min(smallest / 2, peak / 10)
+            for scale in cfg.get("y_scales", ["linear", "log"]):
+                ax.set_yscale(scale)
+                if scale == "log":
+                    ax.set_ylim(floor, floor * (peak / floor) ** (1 / height))
+                else:
+                    ax.set_ylim(0, peak / height)
+                for suffix in ["png", "pdf"]:
+                    fig.savefig(out / f"{variable}_{scale}.{suffix}", dpi=160)
+            plt.close(fig)
