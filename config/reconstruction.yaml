@@ -3,11 +3,13 @@ weights: absolute  # Absolute generator weights, not a signed-weight cross-secti
 regions: [barrel, endcap]
 y_scales: [linear, log]
 cms_right_label: 'Phase-2, 200 PU (14 TeV)'
+y_label: 'Unseeded HLT Reconstruction Efficiency'
 samples:
   gmsb: {label: 'GMSB displaced photons', color: '#d62728', marker: 'o'}
   hgg: {label: '$H \to \gamma\gamma$', color: '#1f77b4', marker: 's'}
 variables:
-  gen_pt: {label: 'Photon $p_{\mathrm{T}}^{\mathrm{gen}}$ [GeV]', edges: [5, 10, 20, 40, 60, 100, 200, 500]}
-  gen_eta: {label: 'Photon momentum $\eta^{\mathrm{gen}}$', edges: [-3, -2.5, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5, 3]}
-  gen_lxy: {label: 'Photon production radius [cm]', edges: [0, 0.1, 1, 10, 30, 60, 90, 120, 129]}
-  gen_abs_z: {label: 'Photon production $|z|$ [cm]', edges: [0, 0.1, 1, 10, 30, 60, 100, 200, 300, 321.05]}
+  gen_pt: {label: '$p_{\mathrm{T}}^{\mathrm{gen}}$ [GeV]', edges: [5, 10, 20, 40, 60, 100, 200, 500]}
+  gen_eta: {label: '$\eta^{\mathrm{gen}}$', edges: [-3, -2.5, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5, 3]}
+  # Photon production vertex relative to the detector origin.
+  gen_lxy: {label: '$d_{xy}$ [cm]', edges: [0, 0.1, 1, 10, 30, 60, 90, 120, 129]}
+  gen_abs_z: {label: '$|d_z|$ [cm]', edges: [0, 0.1, 1, 10, 30, 60, 100, 200, 300, 321.05]}

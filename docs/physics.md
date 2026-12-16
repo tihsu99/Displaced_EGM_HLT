@@ -124,10 +124,11 @@ additional displacement cut. Non-signal matched objects in a signal sample are
 excluded rather than relabeled as signal. QCD candidates follow the slide's
 sample-origin background definition, including any real photons in QCD.
 
-`gen_lxy` is sqrt(vx^2+vy^2), `gen_abs_z` is |vz|, both in cm relative to the
-detector origin. They are not track dxy/dz, displacement relative to a fitted PV,
-or the LLP's proper lifetime. Generator acceptance plots versus pt/eta use gen
-kinematics; reconstructed-ID plots use reco kinematics. Bin overflows are not
+The efficiency plots label the photon production vertex coordinates as
+$d_{xy} = \sqrt{v_x^2 + v_y^2}$ (`gen_lxy`) and $|d_z| = |v_z|$ (`gen_abs_z`).
+Both are measured in cm from the detector origin. These labels do not denote
+track impact parameters or the LLP proper lifetime. Generator acceptance plots
+use gen kinematics and reconstructed-ID plots use reco kinematics. Bin overflows are not
 folded into the edge bins for efficiency plots. The direct `plot-variables`
 shape comparisons include underflow/overflow in the edge bins and record their
 counts in `distributions.json`.

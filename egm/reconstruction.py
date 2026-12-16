@@ -212,7 +212,7 @@ def plot_reco_efficiency(inputs, config, output):
                                           [s["high"] - s["efficiency"] for _, s in points]],
                                     fmt=style.get("marker", "o"), markersize=7, capsize=3, elinewidth=1.8,
                                     label=style.get("label", name), color=style.get("color"))
-                    ax.set(xlabel=spec.get("label", variable), ylabel="HLT EGM reconstruction efficiency",
+                    ax.set(xlabel=spec.get("label", variable), ylabel=cfg.get("y_label", "HLT Reconstruction Efficiency"),
                            xlim=(bins[0], bins[-1]))
                     if ax.get_legend_handles_labels()[0]:
                         ax.legend(loc="upper right", fontsize=17, labelspacing=0.3, borderaxespad=0.65)
