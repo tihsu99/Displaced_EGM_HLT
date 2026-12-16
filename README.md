@@ -105,7 +105,10 @@ matched to an HLT EGM candidate before ID.
 python3 -m egm plot-reco-efficiency \
     --inputs "$EGM_NTUPLES"/gmsb/*.root "$EGM_NTUPLES"/hgg/*.root \
     --config config/reconstruction.yaml \
-    --output "$EGM_NTUPLES/reconstruction_efficiency"
+    --output "$EGM_NTUPLES/reconstruction_efficiency_cms"
 ```
+
+Open `barrel/` or `endcap/` under `reconstruction_efficiency_cms/` for the linear and log plots.
+Zero efficiencies appear only in the linear plots and `reconstruction_efficiency.json`.
 
 [Photon matching and acceptance](docs/physics.md#photon-truth-matching) · [CMSSW and HLT variables](docs/cmssw.md)

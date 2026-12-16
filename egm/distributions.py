@@ -242,26 +242,41 @@ def validate_histograms(samples, region):
                       flush=True)
 
 
+def cms_figure(cfg, contract, region, region_spec, *, truth=False):
+    """Label the reco or truth acceptance using the ntuple's selection."""
+    import matplotlib.pyplot as plt
+    import mplhep as hep
+
+    ntuplizer = contract["ntuplizer"]
+    pt_min = ntuplizer["selection"]["pt_min"]
+    eta_min, eta_max = region_spec["abs_eta_min"], region_spec["abs_eta_max"]
+    lower = rf"{eta_min:g} \leq " if eta_min else ""
+    pt, eta = r"p_{\mathrm{T}}", r"\eta_{\mathrm{SC}}"
+    if truth:
+        pt += r"^{\mathrm{gen}}"
+        projected = ntuplizer["matching"].get("direction") in {"calorimeter", "ecal_barrel"}
+        eta = r"\eta_{\mathrm{calo}}^{\mathrm{gen}}" if projected else r"\eta^{\mathrm{gen}}"
+    pt_cut = rf"${pt} > {pt_min:g}\,\mathrm{{GeV}}$"
+    eta_cut = rf"${lower}|{eta}| < {eta_max:g}$"
+
+    fig, ax = plt.subplots()
+    fig.subplots_adjust(left=0.15, right=0.96, bottom=0.13, top=0.86 if contract["synthetic"] else 0.91)
+    if contract["synthetic"]:
+        fig.suptitle("SYNTHETIC SOFTWARE TEST", color="darkred", fontsize=15)
+    hep.cms.label(ax=ax, data=False, loc=0, rlabel=cfg.get("cms_right_label", ""), fontsize=21)
+    ax.text(0.035, 0.965, region.capitalize(), transform=ax.transAxes, va="top", weight="bold", fontsize=20)
+    ax.text(0.035, 0.91, f"{pt_cut}\n{eta_cut}", transform=ax.transAxes,
+            va="top", fontsize=18, linespacing=1.4)
+    return fig, ax
+
+
 def draw_distributions(samples, cfg, variables, edges, contract, region_spec, region, out):
     import matplotlib.pyplot as plt
     import mplhep as hep
 
-    pt_min = contract["ntuplizer"]["selection"]["pt_min"]
-    eta_min, eta_max = region_spec["abs_eta_min"], region_spec["abs_eta_max"]
-    lower = rf"{eta_min:g} \leq " if eta_min else ""
-    pt_cut = rf"$p_{{\mathrm{{T}}}} > {pt_min:g}\,\mathrm{{GeV}}$"
-    eta_cut = rf"${lower}|\eta_{{\mathrm{{SC}}}}| < {eta_max:g}$"
-
     with plt.style.context(hep.style.CMS):
         for variable, spec in variables.items():
-            fig, ax = plt.subplots()
-            fig.subplots_adjust(left=0.15, right=0.96, bottom=0.13, top=0.86 if contract["synthetic"] else 0.91)
-            if contract["synthetic"]:
-                fig.suptitle("SYNTHETIC SOFTWARE TEST", color="darkred", fontsize=15)
-            hep.cms.label(ax=ax, data=False, loc=0, rlabel=cfg.get("cms_right_label", ""), fontsize=21)
-            ax.text(0.035, 0.965, region.capitalize(), transform=ax.transAxes, va="top", weight="bold", fontsize=20)
-            ax.text(0.035, 0.91, f"{pt_cut}\n{eta_cut}", transform=ax.transAxes,
-                    va="top", fontsize=18, linespacing=1.4)
+            fig, ax = cms_figure(cfg, contract, region, region_spec)
 
             peak, smallest = 0., 1.
             for name, result in samples.items():

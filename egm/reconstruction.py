@@ -6,7 +6,7 @@ import tempfile
 
 import numpy as np
 
-from .distributions import bin_edges, region_definitions
+from .distributions import bin_edges, cms_figure, region_definitions
 
 
 def photon_population(event, sample, weight_policy, region_id=None):
@@ -190,13 +190,14 @@ def plot_reco_efficiency(inputs, config, output):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    with output_workspace(output) as out:
+    import mplhep as hep
+    with output_workspace(output) as out, plt.style.context(hep.style.CMS):
         for region, samples in groups.items():
             destination = out / region if requested is not None else out
             destination.mkdir(exist_ok=True)
             for variable, spec in variables.items():
                 for scale in y_scales:
-                    fig, ax = plt.subplots(figsize=(7, 5))
+                    fig, ax = cms_figure(cfg, contract, region, definitions[region], truth=True)
                     bins = edges[variable]
                     for name, result in samples.items():
                         style = cfg.get("samples", {}).get(name, {})
@@ -209,29 +210,27 @@ def plot_reco_efficiency(inputs, config, output):
                                     xerr=[(bins[i + 1] - bins[i]) / 2 for i, _ in points],
                                     yerr=[[s["efficiency"] - s["low"] for _, s in points],
                                           [s["high"] - s["efficiency"] for _, s in points]],
-                                    fmt="o", markersize=4, capsize=2, label=style.get("label", name), color=style.get("color"))
-                    ax.set(xlabel=spec.get("label", variable), ylabel="HLT EGM candidate reconstruction efficiency",
-                           xlim=(bins[0], bins[-1]), ylim=(0, 1.05))
+                                    fmt=style.get("marker", "o"), markersize=7, capsize=3, elinewidth=1.8,
+                                    label=style.get("label", name), color=style.get("color"))
+                    ax.set(xlabel=spec.get("label", variable), ylabel="HLT EGM reconstruction efficiency",
+                           xlim=(bins[0], bins[-1]))
                     if ax.get_legend_handles_labels()[0]:
-                        ax.legend(fontsize=9)
-                    selection = contract["ntuplizer"]["selection"]
-                    bounds = definitions[region]
-                    ax.set_title(f"{region}: reco pT > {selection['pt_min']:g} GeV, "
-                                 f"{bounds['abs_eta_min']:g} <= |etaSC| < {bounds['abs_eta_max']:g}",
-                                 loc="right", fontsize=9)
-                    ax.text(0, 1.01, "CMS Simulation", transform=ax.transAxes, fontsize=12)
-                    footer = f"Fiducial truth photons; no ID or trigger decision cut. Weights: {cfg['weights']}."
+                        ax.legend(loc="upper right", fontsize=17, labelspacing=0.3, borderaxespad=0.65)
+                    else:
+                        message = "No positive efficiencies" if scale == "log" else "No entries in range"
+                        ax.text(0.5, 0.5, message, transform=ax.transAxes, ha="center", fontsize=18)
+
+                    # Reserve space above 100% for the selection and sample labels.
+                    height = 0.77
                     if scale == "log":
-                        footer += "\nZero efficiencies appear only in the linear plot and JSON."
-                    fig.text(0.5, 0.01, footer, ha="center", fontsize=8)
-                    if contract["synthetic"]:
-                        fig.suptitle("SYNTHETIC SOFTWARE TEST", color="darkred")
-                    # Zero efficiencies remain in the linear plot and JSON; never replace them by epsilon.
-                    ax.set_yscale(scale)
-                    positive = [s["low"] for r in samples.values() for s in r["histograms"][variable]["bins"]
-                                if s["low"] is not None and s["low"] > 0]
-                    ax.set_ylim((min(positive) / 2 if positive else 0.01, 1.05) if scale == "log" else (0., 1.05))
-                    fig.tight_layout(rect=(0, 0.035, 1, 0.96))
+                        positive = [s["low"] for r in samples.values() for s in r["histograms"][variable]["bins"]
+                                    if s["low"] is not None and s["low"] > 0]
+                        floor = min(positive) / 2 if positive else 0.01
+                        ax.set_yscale("log")
+                        ax.set_ylim(floor, floor ** (1 - 1 / height))
+                    else:
+                        ax.set_ylim(0, 1 / height)
+                        ax.set_yticks(np.linspace(0, 1, 6))
                     tag = f"_{scale}" if requested is not None or "y_scales" in cfg else ""
                     for suffix in ["png", "pdf"]:
                         fig.savefig(destination / f"reco_efficiency_{variable}{tag}.{suffix}", dpi=160)
