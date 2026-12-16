@@ -4,6 +4,10 @@ regions: [barrel, endcap]
 y_scales: [linear, log]
 cms_right_label: 'Phase-2, 200 PU (14 TeV)'
 y_label: 'Unseeded HLT Reconstruction Efficiency'
+# Used only with --scan. Vary one parameter at a time.
+scan:
+  depth_cm: [0, 5, 10, 15, 20]  # Barrel: increase R. Endcap: increase |z|.
+  max_dr: [0.05, 0.10, 0.15, 0.20]
 samples:
   gmsb: {label: 'GMSB displaced photons', color: '#d62728', marker: 'o'}
   hgg: {label: '$H \to \gamma\gamma$', color: '#1f77b4', marker: 's'}

@@ -133,6 +133,27 @@ folded into the edge bins for efficiency plots. The direct `plot-variables`
 shape comparisons include underflow/overflow in the edge bins and record their
 counts in `distributions.json`.
 
+## Matching scans
+
+Both scans keep the original `gen_fiducial`, `gen_region`, truth category and weights.
+Matching uses all stored superclusters and all valid photon projections in the same
+region, including photons outside the efficiency denominator. Pairs are assigned
+greedily in increasing ΔR, once per photon and candidate.
+
+- `depth_cm` adds a distance in cm to the barrel radius or the endcap disk's
+  absolute z coordinate. The matching cone stays at the ntuple's `max_dr`.
+- `max_dr` varies the matching cone using the stored front-face coordinates.
+
+The zero-depth point and nominal cone are always included. The JSON stores
+the original decisions in `histograms.gen_lxy` and the rematched counts in
+`scan.depth_cm` and `scan.max_dr` for each region and sample. `nominal_mismatches`
+counts changes in the fiducial photons' pass/fail decisions at the nominal point.
+Small differences can arise from the precision of the stored coordinates.
+
+Markers are staggered within each bin for readability. Horizontal bars show the
+full bin. A wider cone can accept unrelated candidates in pileup. These scans
+cannot recover candidates removed by the original reco selection.
+
 ## Weights and physical rates
 
 Signed generator weights are preserved. ID training and shape/efficiency plots

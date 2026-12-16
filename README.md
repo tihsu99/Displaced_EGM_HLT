@@ -111,4 +111,20 @@ python3 -m egm plot-reco-efficiency \
 Open `barrel/` or `endcap/` under `reconstruction_efficiency_cms/` for the linear and log plots.
 Zero efficiencies appear only in the linear plots and `reconstruction_efficiency.json`.
 
+### Scan projection depth and matching ΔR
+
+Use the existing barrel/endcap signal ntuples. Both scans run in one pass.
+
+```bash
+python3 -m egm plot-reco-efficiency --scan \
+    --inputs "$EGM_NTUPLES"/gmsb/*.root \
+    --config config/reconstruction.yaml \
+    --output "$EGM_NTUPLES/reco_scan_v1"
+```
+
+Check for zero nominal mismatches in both regions. Open `gmsb_depth_scan_linear.png`
+and `gmsb_dr_scan_linear.png` under `reco_scan_v1/barrel/` and `reco_scan_v1/endcap/`.
+The black points show the nominal settings. Edit `scan` in [reconstruction.yaml](config/reconstruction.yaml)
+to change the [scan points](docs/physics.md#matching-scans).
+
 [Photon matching and acceptance](docs/physics.md#photon-truth-matching) · [CMSSW and HLT variables](docs/cmssw.md)

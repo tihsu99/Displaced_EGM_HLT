@@ -37,6 +37,8 @@ def parser():
     reco = commands.add_parser("plot-reco-efficiency", help="Plot photon reconstruction efficiency directly from signal ntuples")
     reco.add_argument("--inputs", nargs="+", required=True, help="Signal ntuple ROOT paths or explicit XRootD URLs")
     reco.add_argument("--config", default=str(ROOT / "config/reconstruction.yaml"))
+    reco.add_argument("--scan", action="store_true",
+                      help="Rematch photons and plot efficiency vs dxy for projection depths and delta-R cuts")
     reco.add_argument("--output", required=True, help="New output directory on mounted EOS or /tmp")
     dataset = commands.add_parser("dataset", help="Verify EOS receipts and build independent event splits")
     dataset.add_argument("--farm", required=True)
@@ -94,7 +96,7 @@ def main(argv=None):
             plot_variables(args.inputs, args.config, args.output)
         elif args.command == "plot-reco-efficiency":
             from .reconstruction import plot_reco_efficiency
-            plot_reco_efficiency(args.inputs, args.config, args.output)
+            plot_reco_efficiency(args.inputs, args.config, args.output, scan=args.scan)
         elif args.command == "dataset":
             from .data import dataset_from_farm
             dataset_from_farm(args.farm, args.study, args.output)
